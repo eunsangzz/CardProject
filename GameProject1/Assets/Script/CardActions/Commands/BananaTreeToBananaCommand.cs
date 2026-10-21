@@ -10,16 +10,7 @@ public class BananaTreeToBananaCommand : ICardCommand
     public bool ConsumeTarget => true;
     public bool CanExecute(GameData gameData) => gameData.Woker >= WorkerCost;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        for (int i = 0; i < 3; i++)
-        {
-            yield return new UnityEngine.WaitForSeconds(2f);
-            cardManager.CreateBasicCard(5);
-            gameData.addCardCount(5);
-        }
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.Banana, CardId.Banana, CardId.Banana };
+    public int GoldCost => 0;
 
-        if (gameData.QusetNum == 2)
-            gameData.AddQuest(1);
-    }
 }

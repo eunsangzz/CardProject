@@ -40,7 +40,6 @@ public class GameData
     public int FoodCount;
 
 
-    public bool endDay;
     public int Day;
     public int Stage;
     public bool BossStage;
@@ -48,17 +47,14 @@ public class GameData
     public int Boss2Hp;
 
 
-    public bool Sell;
     public bool Skill;
     public bool Fight;
     public bool PlayerAttack;
     public bool EnemyAttack;
     public bool Attack;
-    public bool tuto;
     public bool FirstNightEnemySpawned;
 
     public int Woker;
-    public int QusetNum;
 
     [NonSerialized] public List<GameObject> Card;
 
@@ -130,20 +126,6 @@ public class GameData
         GameEvents.OnWorkerChanged?.Invoke(Woker);
     }
 
-    public void AddQuest(int amount)
-    {
-        if (amount == 0) return;
-        QusetNum += amount;
-        QusetNum = Mathf.Max(0, QusetNum);
-        GameEvents.OnQuestChanged?.Invoke(QusetNum);
-    }
-
-    public void SetQuest(int value)
-    {
-        QusetNum = Mathf.Max(0, value);
-        GameEvents.OnQuestChanged?.Invoke(QusetNum);
-    }
-
     public void SetCardCountAndLimit(int current, int limit)
     {
         CardCount = Mathf.Max(0, current);
@@ -187,7 +169,6 @@ public class GameData
         GameEvents.OnCardCountChanged?.Invoke(CardLimit, CardCount);
         GameEvents.OnDayChanged?.Invoke(Day);
         GameEvents.OnWorkerChanged?.Invoke(Woker);
-        GameEvents.OnQuestChanged?.Invoke(QusetNum);
         GameEvents.OnInventoryChanged?.Invoke();
     }
 

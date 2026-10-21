@@ -222,6 +222,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b73904d8c2114c3fbd10c73a6ca44cd8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  initialAttackPower: 6
+  initialMaxHealth: 18
 --- !u!114 &1000000000000000102
 MonoBehaviour:
   m_ObjectHideFlags: 0

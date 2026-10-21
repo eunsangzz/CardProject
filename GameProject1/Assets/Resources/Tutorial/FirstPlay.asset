@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5015b89ef2bc4a8ab4fc914408a85c2b, type: 3}
+  m_Name: FirstPlay
+  m_EditorClassIdentifier:
+  Version: 1
+  Font: {fileID: 11400000, guid: a3880b0c61f2f447aa307465d7cf0410, type: 2}
+  GuidedPurchases: 0400000005000000040000000d000000
+  Lessons:
+  - Step: 0
+    Title: "카드로 살아남기"
+    Body: "주민은 일을 하고, 밤마다 음식을 먹습니다. 시간과 음식 표시를 살펴보세요.\n이 안내에서는 첫 네 번의 구매가 나무 → 바나나나무 → 나무 → 바위로 보장됩니다.\n안내를 건너뛰면 일반 무작위 구매로 돌아갑니다."
+    Target: 1
+    Requirement: 0
+    Card: 100
+    ActionId: ""
+  - Step: 1
+    Title: "나무를 구매하세요"
+    Body: "구매 버튼으로 나무를 얻으세요. 구매에는 3골드가 필요합니다.\n얻은 카드를 드래그해 배치할 수 있습니다."
+    Target: 2
+    Requirement: 1
+    Card: 4
+    ActionId: ""
+  - Step: 2
+    Title: "주민을 나무 위에 놓으세요"
+    Body: "주민 카드를 나무 위로 옮겨 겹치세요. 작업이 끝나면 나무가 목재 2개가 됩니다."
+    Target: 3
+    Requirement: 3
+    Card: 0
+    ActionId: "TreeToWoodCommand"
+  - Step: 3
+    Title: "목재 1개를 팔아보세요"
+    Body: "판매 버튼을 켜고 목재 1개를 클릭하세요. 목재가 사라지고 골드가 늘어납니다.\n남은 목재는 제작에 필요합니다. 판매 후 버튼을 다시 눌러 판매 모드를 끄세요."
+    Target: 5
+    Requirement: 2
+    Card: 0
+    ActionId: ""
+  - Step: 4
+    Title: "밤에 먹을 음식을 준비하세요"
+    Body: "바나나나무를 구매하세요. 음식은 주민을 유지하는 데 필요합니다."
+    Target: 2
+    Requirement: 1
+    Card: 5
+    ActionId: ""
+  - Step: 5
+    Title: "주민으로 바나나를 채집하세요"
+    Body: "판매 모드를 끄고 주민과 바나나나무를 겹치세요. 작업이 끝나면 바나나 3개를 얻습니다.\n밤에는 주민 한 명당 음식 하나가 필요합니다."
+    Target: 6
+    Requirement: 3
+    Card: 6
+    ActionId: "BananaTreeToBananaCommand"
+  - Step: 6
+    Title: "제재소 재료를 모으세요"
+    Body: "나무와 바위를 구매하고 각각 주민과 겹쳐 채집하세요.\n목재 3개와 석재 1개를 남겨두세요. 실수로 다른 곳에 썼다면 다시 채집하면 됩니다."
+    Target: 8
+    Requirement: 4
+    Card: 11
+    ActionId: ""
+  - Step: 7
+    Title: "제재소를 만들어보세요"
+    Body: "주민 1명 · 목재 3개 · 석재 1개를 하나로 겹치면 제재소 제작을 시작합니다.\n주민을 마지막에 놓으면 재료를 모으기 쉽습니다. 제작에 15초가 걸립니다."
+    Target: 9
+    Requirement: 3
+    Card: 11
+    ActionId: "Craft:Timber"
+  - Step: 8
+    Title: "첫 번째 밤을 맞이하세요"
+    Body: "주민 수보다 음식이 적지 않은지 확인하세요. 시간이 다 되면 판매 제한 확인과 식량 정산을 거쳐 다음 날이 됩니다.\n배속으로 기다리는 시간을 줄일 수 있습니다."
+    Target: 10
+    Requirement: 5
+    Card: 0
+    ActionId: ""
+  - Step: 9
+    Title: "첫 전투에서 살아남으세요"
+    Body: "음식을 준비하며 다음 날을 기다리세요. 생존일 2에 첫 적이 나타납니다.\n적이 주민에게 접근하면 자동 전투합니다. 주민과 적 카드의 공격력·체력을 확인하세요."
+    Target: 12
+    Requirement: 6
+    Card: 0
+    ActionId: ""
+  FirstNightTitle: "첫 번째 밤"
+  FirstNightBody: "주민 {players}명에게 음식이 필요합니다.\n보유 음식 {food}개 / 필요 {players}개\n소비 후 음식 {remaining}개, 부족한 음식 {shortage}개\n부족한 만큼 주민이 사망합니다."
+  FirstEnemyTitle: "첫 번째 적이 나타났습니다"
+  FirstEnemyBody: "적이 주민에게 닿으면 자동으로 번갈아 공격합니다.\n공격력만큼 피해를 주지만 빗나갈 수도 있습니다. 체력이 0이면 사망합니다."
+  FirstBattleWeapon: 1
+  FirstBattleGiftBody: "{weapon} 1개 무료 지급 · 주민 1명 자동 장착\n공격력 {before} → {after} (+{bonus})\n안내 종료 후에도 무기는 유지됩니다."
+  FirstBattleContinueBody: "확인을 누르면 적 접근과 전투가 재개됩니다."
+  SaleBody: "보유 카드가 제한을 넘었습니다.\n판매 상태에서 필요 없는 카드를 팔아 제한을 맞추세요.\n이번 밤에 먹을 음식은 남겨두세요."

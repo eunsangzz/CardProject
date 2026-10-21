@@ -8,7 +8,8 @@ public interface ICardCommand
     IReadOnlyList<CardRequirement> Requirements { get; }
     bool ConsumeTarget { get; }
     bool CanExecute(GameData gameData);
-    IEnumerator Execute(CardManager cardManager, GameData gameData);
+    IReadOnlyList<CardId> Outputs { get; }
+    int GoldCost { get; }
 }
 
 public interface IResidentUpgradeCommand : ICardCommand

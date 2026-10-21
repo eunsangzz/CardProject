@@ -15,6 +15,15 @@ public static class CardStackService
     private static readonly Dictionary<GameObject, StackGroup> _groups =
         new Dictionary<GameObject, StackGroup>();
 
+    public static void ResetSession() => _groups.Clear();
+    public static void RestoreStack(List<GameObject> cards)
+    {
+        if (cards.Count < 2) return;
+        var group = new StackGroup(); group.Cards.AddRange(cards);
+        foreach (var card in cards) _groups[card] = group;
+        Arrange(group);
+    }
+
     public static List<GameObject> GetCards(GameObject card)
     {
         Cleanup();
@@ -85,6 +94,7 @@ public static class CardStackService
 
         group.Cards.Remove(card);
         _groups.Remove(card);
+        GameSaveController.RequestSave();
 
         if (group.Cards.Count <= 1)
         {
@@ -119,6 +129,7 @@ public static class CardStackService
             return new List<GameObject>(group.Cards);
 
         List<GameObject> splitCards = group.Cards.GetRange(startIndex, splitCount);
+        GameSaveController.RequestSave();
         for (int i = 0; i < splitCards.Count; i++)
         {
             GameObject splitCard = splitCards[i];
@@ -239,6 +250,7 @@ public static class CardStackService
             _groups[merged.Cards[i]] = merged;
 
         Arrange(merged);
+        GameSaveController.RequestSave();
         return new List<GameObject>(merged.Cards);
     }
 

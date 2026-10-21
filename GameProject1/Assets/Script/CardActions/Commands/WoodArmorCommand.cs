@@ -18,10 +18,9 @@ public class WoodArmorCommand : IResidentUpgradeCommand
         gameData.WoodCard >= 2 &&
         gameData.BranchCard >= 1;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        yield return new UnityEngine.WaitForSeconds(Duration);
-    }
+    public IReadOnlyList<CardId> Outputs => System.Array.Empty<CardId>();
+    public int GoldCost => 0;
+
 
     public void ApplyToResident(ResidentCombatStats resident)
     {

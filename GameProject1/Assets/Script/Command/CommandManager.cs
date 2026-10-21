@@ -24,6 +24,7 @@ public class CommandManager : MonoBehaviour
 
     public void Do(ICommand command)
     {
+        if (!GameplayAccess.CanInteract) return;
         command.Execute();
         undoStack.Push(command);
         redoStack.Clear();
@@ -31,6 +32,7 @@ public class CommandManager : MonoBehaviour
 
     public void Undo()
     {
+        if (!GameplayAccess.CanInteract) return;
         if (!CanUndo) return;
 
         var cmd = undoStack.Pop();
@@ -40,6 +42,7 @@ public class CommandManager : MonoBehaviour
 
     public void Redo()
     {
+        if (!GameplayAccess.CanInteract) return;
         if (!CanRedo) return;
 
         var cmd = redoStack.Pop();

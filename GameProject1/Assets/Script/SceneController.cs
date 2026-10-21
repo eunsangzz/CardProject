@@ -7,22 +7,22 @@ public class SceneController : MonoBehaviour
 {
     public void MainScene()
     {
-        SceneManager.LoadScene("MainScene");
+        GameSessionLauncher.ReturnToMenu();
     }
 
     public void MainSecne()
     {
-        SceneManager.LoadScene("MainScene");
+        GameSessionLauncher.ReturnToMenu();
     }
 
     public void StartBtn()
     {
-        SceneManager.LoadScene("SampleScene");
+        GameSessionLauncher.StartNewGame(false);
     }
 
     public void TutoBtn()
     {
-        SceneManager.LoadScene("Tuto");
+        GameSessionLauncher.StartNewGame(true);
     }
     public void ExitGame()
     {

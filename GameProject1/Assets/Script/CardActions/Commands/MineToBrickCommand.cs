@@ -14,13 +14,7 @@ public class MineToBrickCommand : ICardCommand
         gameData.StoneCard >= 2 &&
         gameData.gold >= 1;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        if (gameData.QusetNum == 4)
-            gameData.AddQuest(1);
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.Brick };
+    public int GoldCost => 0;
 
-        yield return new UnityEngine.WaitForSeconds(Duration);
-        cardManager.CreateIntermediateCard(1);
-        gameData.addCardCount(13);
-    }
 }

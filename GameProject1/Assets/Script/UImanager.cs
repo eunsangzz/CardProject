@@ -53,9 +53,6 @@ public class UImanager : MonoBehaviour
     public GameObject tutoStoreUp;
     public GameObject tutoStart;
 
-    private bool tutoday;
-    private bool tutocraft;
-    private bool StoreUp;
     private GameObject runtimeRecipeUi;
     private TMP_FontAsset cookieRunFont;
 
@@ -67,11 +64,9 @@ public class UImanager : MonoBehaviour
     public TextMeshProUGUI ErrorMessageText;
 
     public GameObject GameOverMessage;
-    public GameObject tutoEndUI;
+    [UnityEngine.Serialization.FormerlySerializedAs("tutoEndUI")]
+    public GameObject GameClearMessage;
 
-    private float delayQuest;
-    private bool Over = false;
-    private int craftsibling;
 
     // [CHANGED] DayNightManager 참조(밤 시작 이벤트만 UI에서 사용)
     [SerializeField] private DayNightManager dayNight;
@@ -86,145 +81,84 @@ public class UImanager : MonoBehaviour
 
     private GameObject[] _allSkillButtons;
 
+    private bool _started;
+
     private void Start()
     {
+        HideLegacyTutorial();
+        LayoutCardInfo();
         SetActiveIfExists(cardInfoUi, false);
-
-        tutoday = false;
-        tutocraft = false;
-
-        // 시작 튜토: 일시정지
-        Time.timeScale = 0f;
-        craftsibling = craftUiBtn != null ? craftUiBtn.transform.GetSiblingIndex() : 0;
-
-        SetActiveIfExists(tutoInfoUi, true);
-        SetActiveIfExists(tutoStart, true);
-
-        // [CHANGED] 딕셔너리 초기화
         InitCardInfoMap();
         InitSkillButtonMap();
-
-        if (cardManager == null)
-            cardManager = FindObjectOfType<CardManager>();
-
-        // [CHANGED] DayNight 이벤트 구독
-        if (dayNight == null)
-            dayNight = DayNightManager.Instance;
-
-        if (dayNight != null)
-        {
-            dayNight.OnNightStarted += HandleNightStarted;
-            dayNight.OnNightFinished += HandleNightFinished;
-        }
+        if (cardManager == null) cardManager = FindObjectOfType<CardManager>();
+        if (dayNight == null) dayNight = DayNightManager.Instance;
+        _started = true;
+        BindState();
     }
 
-    private void OnDestroy()
+    private void OnEnable() { if (_started) BindState(); }
+    private void OnDisable()
     {
-        if (dayNight != null)
+        if (dayNight == null) return;
+        dayNight.OnPhaseChanged -= ApplyPhase;
+        dayNight.OnSellingChanged -= ApplySelling;
+    }
+
+    private void BindState()
+    {
+        if (dayNight == null) dayNight = DayNightManager.Instance;
+        if (dayNight == null) return;
+        dayNight.OnPhaseChanged -= ApplyPhase;
+        dayNight.OnSellingChanged -= ApplySelling;
+        dayNight.OnPhaseChanged += ApplyPhase;
+        dayNight.OnSellingChanged += ApplySelling;
+        ApplyPhase(dayNight.Phase);
+        ApplySelling(dayNight.IsSelling);
+    }
+
+    private void ApplySelling(bool selling) => SetActiveIfExists(SellUi, selling);
+
+    private void ApplyPhase(GamePhase phase)
+    {
+        bool daytime = phase == GamePhase.Daytime;
+        SetActiveIfExists(SellBtn, daytime);
+        SetActiveIfExists(buyBtn, daytime);
+        SetActiveIfExists(craftUiBtn, daytime);
+        SetActiveIfExists(StoreUpBtn, daytime && DataController.instance.gameData.storeUpgrade == 0);
+        SetActiveIfExists(GameOverMessage, phase == GamePhase.GameOver);
+        if (!daytime)
         {
-            dayNight.OnNightStarted -= HandleNightStarted;
-            dayNight.OnNightFinished -= HandleNightFinished;
+            SetActiveIfExists(craftUi, false);
+            SetActiveIfExists(runtimeRecipeUi, false);
+            SetActiveIfExists(cardInfoUi, false);
+            SetActiveIfExists(cardSkillUi, false);
         }
+        if (phase == GamePhase.GameOver) HideLegacyTutorial();
+        ApplySelling(dayNight != null && dayNight.IsSelling);
+    }
+
+    private void HideLegacyTutorial()
+    {
+        foreach (var panel in new[] { tutoInfoUi, tutoDayUi, tutoBtnUi, tutoBuy,
+            tutoSell, tutoCraft, tutoDay, tutoStoreUp, tutoStart })
+            SetActiveIfExists(panel, false);
     }
 
     private void Update()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         var gd = DataController.instance.gameData;
-
-        // 목표(금괴 10)
-        if (gd.GoldIngotCard == 10)
-            SetActiveIfExists(tutoEndUI, true);
-
-        // 씬 이름으로 튜토 판정
-        Scene scene = SceneManager.GetActiveScene();
-        gd.tuto = (scene.name == "Tuto");
-
-        // 퀘스트 1: 음식 3개 2초 유지
-        if (gd.QusetNum == 1)
-        {
-            if (gd.FoodCount >= 3)
-            {
-                delayQuest += Time.deltaTime;
-                if (delayQuest >= 2f)
-                    gd.AddQuest(1);
-            }
-        }
-
-        // 주민 0 → 실패
-        if (gd.PlayerCount <= 0)
-        {
-            Fail();
-            return;
-        }
-
-        if (Over) return;
-
-        // Sell UI는 상태값 표시만
-        SetActiveIfExists(SellUi, gd.Sell);
-
-        // 낮: 클릭 UI 가능 / 밤: 기본은 막음(판매는 CardManager가 처리)
-        if (!gd.endDay)
-        {
-            SetActiveIfExists(SellBtn, true);
-            SetActiveIfExists(buyBtn, true);
-            SetActiveIfExists(craftUiBtn, true);
-
-            if (!gd.Skill)
-                SetActiveIfExists(cardSkillUi, false);
-
-            CardInfo();
-            CardSkillUI();
-        }
-        else
-        {
-            // 밤에는 구매/제작 비활성(선택)
-            SetActiveIfExists(buyBtn, false);
-            SetActiveIfExists(craftUiBtn, false);
-        }
-
-        TutoInfoOff();
-    }
-
-    // [CHANGED] 밤 이벤트(시간 시스템은 DayNightManager가 담당, UI만 반응)
-    private void HandleNightStarted()
-    {
-        var gd = DataController.instance.gameData;
-
-        SetActiveIfExists(craftUi, false);
-        SetActiveIfExists(runtimeRecipeUi, false);
-        SetActiveIfExists(cardInfoUi, false);
-        SetActiveIfExists(cardSkillUi, false);
-
-        if (gd.tuto && !tutoday)
-        {
-            tutoday = true;
-            Time.timeScale = 0f;
-            SetActiveIfExists(tutoInfoUi, true);
-            SetActiveIfExists(tutoDayUi, true);
-            SetActiveIfExists(tutoDay, true);
-        }
-    }
-
-    private void HandleNightFinished()
-    {
-        // 낮으로 돌아오면 Update에서 버튼 자동 복구
+        if (gd.GoldIngotCard >= 10) SetActiveIfExists(GameClearMessage, true);
+        if (!gd.Skill) SetActiveIfExists(cardSkillUi, false);
+        CardInfo();
+        CardSkillUI();
     }
 
     // ===== UI 버튼들 =====
     public void CraftUiBtn()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         var gd = DataController.instance.gameData;
-
-        if (gd.tuto && !tutocraft)
-        {
-            SetActiveIfExists(tutoInfoUi, true);
-            SetActiveIfExists(tutoBtnUi, true);
-            SetActiveIfExists(tutoCraft, true);
-            if (craftUiBtn != null)
-                craftUiBtn.transform.SetAsLastSibling();
-            Time.timeScale = 0f;
-            tutocraft = true;
-        }
 
         SetActiveIfExists(craftUi, false);
         SetActiveIfExists(craftListUi, false);
@@ -243,8 +177,7 @@ public class UImanager : MonoBehaviour
     {
         SetActiveIfExists(craftUi, false);
         SetActiveIfExists(runtimeRecipeUi, false);
-        SetActiveIfExists(craftUiBtn, true);
-        SetActiveIfExists(buyBtn, true);
+        if (dayNight != null) ApplyPhase(dayNight.Phase);
     }
 
     public void CardSkillCloseBtn()
@@ -254,6 +187,8 @@ public class UImanager : MonoBehaviour
 
     public void MenuUiBtn()
     {
+        TutorialView guide = FindObjectOfType<TutorialView>();
+        if (guide != null) { guide.OpenMenu(); return; }
         SetActiveIfExists(menuUi, true);
         SetActiveIfExists(menuUiBtn, false);
     }
@@ -290,6 +225,32 @@ public class UImanager : MonoBehaviour
         if (_allSkillButtons == null) return;
         for (int i = 0; i < _allSkillButtons.Length; i++)
             SetActiveIfExists(_allSkillButtons[i], false);
+    }
+
+    private void LayoutCardInfo()
+    {
+        if (cardInfoUi == null) return;
+        var panel = cardInfoUi.GetComponent<RectTransform>();
+        if (panel == null) return;
+        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0);
+        panel.anchoredPosition = new Vector2(-20, 20);
+        panel.sizeDelta = new Vector2(380, 320);
+        LayoutCardInfoText(CardNameText, 24, 24, 44);
+        LayoutCardInfoText(CardInfoText, 24, 78, 218);
+    }
+
+    private static void LayoutCardInfoText(TextMeshProUGUI text, float x, float y, float height)
+    {
+        if (text == null) return;
+        var rect = text.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
+        rect.anchoredPosition = new Vector2(x, -y);
+        rect.sizeDelta = new Vector2(332, height);
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 16;
+        text.fontSizeMax = 24;
+        text.alignment = TextAlignmentOptions.TopLeft;
+        text.raycastTarget = false;
     }
 
     // ===== CardInfo 데이터/표시 =====
@@ -334,7 +295,7 @@ public class UImanager : MonoBehaviour
     private void CardInfo()
     {
         if (!Input.GetMouseButtonDown(0)) return;
-        if (DataController.instance.gameData.Sell) return;
+        if ((dayNight != null && dayNight.IsSelling)) return;
 
         if (!TryRaycastCardUnderMouse(out GameObject touch))
         {
@@ -353,6 +314,10 @@ public class UImanager : MonoBehaviour
             SetActiveIfExists(cardInfoUi, true);
             if (CardNameText != null) CardNameText.text = info.displayName;
             if (CardInfoText != null) CardInfoText.text = info.desc;
+            if (CardInfoText != null && ident.cardId == CardId.Player &&
+                touch.TryGetComponent<ResidentCombatStats>(out var stats) && stats.IsInitialized)
+                CardInfoText.text += $"\n무기: {ResidentCombatStats.GetWeaponName(stats.WeaponType)}" +
+                    $"\n공격력 {stats.AttackPower} (무기 +{stats.WeaponAttackBonus}) / 체력 {stats.CurrentHealth}";
         }
         else
         {
@@ -388,7 +353,7 @@ public class UImanager : MonoBehaviour
     private void CardSkillUI()
     {
         if (!Input.GetMouseButtonDown(0)) return;
-        if (DataController.instance.gameData.Sell) return;
+        if ((dayNight != null && dayNight.IsSelling)) return;
 
         if (!TryRaycastCardUnderMouse(out GameObject touch)) return;
 
@@ -405,51 +370,20 @@ public class UImanager : MonoBehaviour
         SetActiveIfExists(buttonToShow, true);
     }
 
-    // ===== 튜토 닫기 =====
-    private void TutoInfoOff()
-    {
-        if (!IsActive(tutoInfoUi)) return;
-
-        if (Input.GetMouseButton(0))
-        {
-            SetActiveIfExists(tutoInfoUi, false);
-            SetActiveIfExists(tutoBuy, false);
-            SetActiveIfExists(tutoCraft, false);
-            SetActiveIfExists(tutoSell, false);
-            SetActiveIfExists(tutoDay, false);
-            SetActiveIfExists(tutoDayUi, false);
-            SetActiveIfExists(tutoBtnUi, false);
-            SetActiveIfExists(tutoStart, false);
-            SetActiveIfExists(tutoStoreUp, false);
-            if (craftUiBtn != null)
-                craftUiBtn.transform.SetSiblingIndex(craftsibling);
-            Time.timeScale = 1f;
-        }
-    }
-
     // ===== 상점 업그레이드 =====
     public void StoreUpgrade()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         var gd = DataController.instance.gameData;
 
-        if (gd.tuto && !StoreUp)
+        if (gd.gold >= 100 && gd.storeUpgrade == 0)
         {
-            SetActiveIfExists(tutoInfoUi, true);
-            SetActiveIfExists(tutoBtnUi, true);
-            SetActiveIfExists(tutoStoreUp, true);
-            Time.timeScale = 0f;
-            StoreUp = true;
-        }
-
-        if (gd.gold >= 100 && gd.storeUpgrade == 0 && Time.timeScale != 0f)
-        {
-            if (gd.QusetNum == 5) gd.AddQuest(1);
 
             gd.storeUpgrade += 1;
             gd.AddGold(-100);
             SetActiveIfExists(StoreUpBtn, false);
         }
-        else if (gd.gold < 100 && Time.timeScale != 0f)
+        else if (gd.gold < 100)
         {
             SetActiveIfExists(ErrorMessage, true);
             if (ErrorMessageText != null)
@@ -460,43 +394,29 @@ public class UImanager : MonoBehaviour
     // ===== 씬/게임오버 =====
     public void GameOver()
     {
-        SceneManager.LoadScene("MainScene");
+        GameSessionLauncher.ReturnToMenu();
     }
 
     public void MainSecne()
     {
-        SceneManager.LoadScene("Tuto");
+        GameSessionLauncher.StartNewGame(false);
     }
 
     public void StartBtn()
     {
-        SceneManager.LoadScene("SampleScene");
+        GameSessionLauncher.StartNewGame(false);
     }
 
     public void TutoBtn()
     {
-        SceneManager.LoadScene("Tuto");
+        GameSessionLauncher.StartNewGame(true);
     }
 
-    public void Fail()
-    {
-        SetActiveIfExists(tutoInfoUi, false);
-        SetActiveIfExists(tutoBuy, false);
-        SetActiveIfExists(tutoCraft, false);
-        SetActiveIfExists(tutoSell, false);
-        SetActiveIfExists(tutoDay, false);
-        SetActiveIfExists(tutoDayUi, false);
-        SetActiveIfExists(tutoBtnUi, false);
-        SetActiveIfExists(tutoStart, false);
-        SetActiveIfExists(tutoStoreUp, false);
-
-        SetActiveIfExists(GameOverMessage, true);
-        Over = true;
-    }
+    public void Fail() => dayNight?.EnterGameOver();
 
     public void tutoEndBtn()
     {
-        SetActiveIfExists(tutoEndUI, false);
+        SetActiveIfExists(GameClearMessage, false);
     }
 
     private void ShowRuntimeRecipeUi()
@@ -601,7 +521,7 @@ public class UImanager : MonoBehaviour
         for (int i = 0; i < canvases.Length; i++)
         {
             Canvas canvas = canvases[i];
-            if (canvas == null || IsCardAttachedCanvas(canvas))
+            if (canvas == null || canvas.GetComponent<TutorialView>() != null || IsCardAttachedCanvas(canvas))
                 continue;
 
             if (fallback == null)

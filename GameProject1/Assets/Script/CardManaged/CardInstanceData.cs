@@ -57,6 +57,7 @@ public class CardCombatData
     public int currentHealth;
     public ArmorType armorType;
     public int armorDurability;
+    public WeaponType weaponType;
 
     public CardCombatData Clone()
     {
@@ -67,7 +68,8 @@ public class CardCombatData
             maxHealth = maxHealth,
             currentHealth = currentHealth,
             armorType = armorType,
-            armorDurability = armorDurability
+            armorDurability = armorDurability,
+            weaponType = weaponType
         };
     }
 }

@@ -60,45 +60,18 @@ public class DataController : MonoBehaviour
             return;
         }
 
-        LoadData();
-
+        _gameData = new GameData();
         _gameData.EnsureRuntimeDefaults();
-
-        SaveData();
     }
 
-    public void LoadData()
+    // Session entry owns loading. The legacy count-only file is never overwritten.
+    public void ReplaceData(GameData data)
     {
-        string filePath = GetFilePath();
-
-        if (File.Exists(filePath))
-        {
-            Debug.Log("Load Complete");
-            string fromJson = File.ReadAllText(filePath);
-            _gameData = JsonUtility.FromJson<GameData>(fromJson);
-            if (_gameData == null) _gameData = new GameData();
-        }
-        else
-        {
-            Debug.Log("Create New File");
-            _gameData = new GameData();
-        }
+        _gameData = data ?? new GameData();
+        _gameData.EnsureRuntimeDefaults();
     }
-    public void SaveData()
-    {
-        EnsureLoaded();
-
-        string toJson = JsonUtility.ToJson(gameData);
-        string filePath = GetFilePath();
-
-        File.WriteAllText(filePath, toJson);
-        Debug.Log("Save Complete");
-    }
-
-    private void OnApplicationQuit()
-    {
-        SaveData();
-    }
+    public void LoadData() => GameSessionLauncher.ContinueGame();
+    public void SaveData() => GameSaveController.RequestSave();
 
     private void Awake()
     {

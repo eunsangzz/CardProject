@@ -10,14 +10,7 @@ public class RockToStoneCommand : ICardCommand
     public bool ConsumeTarget => true;
     public bool CanExecute(GameData gameData) => gameData.Woker >= WorkerCost;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        yield return new UnityEngine.WaitForSeconds(2f);
-        cardManager.CreateBasicCard(1);
-        gameData.addCardCount(1);
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.Stone, CardId.Stone };
+    public int GoldCost => 0;
 
-        yield return new UnityEngine.WaitForSeconds(2f);
-        cardManager.CreateBasicCard(1);
-        gameData.addCardCount(1);
-    }
 }

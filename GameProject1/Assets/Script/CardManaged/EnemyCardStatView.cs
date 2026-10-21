@@ -49,7 +49,7 @@ public class EnemyCardStatView : MonoBehaviour
         Bounds cardBounds = spriteRenderer.bounds;
         float width = cardBounds.size.x;
         float height = cardBounds.size.y;
-        float bottomY = cardBounds.min.y + height * 0.13f;
+        float bottomY = cardBounds.min.y + height * 0.17f;
         float textZ = spriteRenderer.transform.position.z - 0.2f;
 
         healthText.transform.SetParent(transform, true);
@@ -57,9 +57,9 @@ public class EnemyCardStatView : MonoBehaviour
         KeepWorldTextScale(healthText.transform);
         KeepWorldTextScale(attackText.transform);
         healthText.transform.position =
-            new Vector3(cardBounds.min.x + width * 0.20f, bottomY, textZ);
+            new Vector3(cardBounds.min.x + width * 0.405f, bottomY, textZ);
         attackText.transform.position =
-            new Vector3(cardBounds.min.x + width * 0.80f, bottomY, textZ);
+            new Vector3(cardBounds.min.x + width * 0.795f, bottomY, textZ);
 
         healthText.fontSize = 2.4f;
         attackText.fontSize = 2.4f;
@@ -89,9 +89,9 @@ public class EnemyCardStatView : MonoBehaviour
 
     private static void ApplyReadableStyle(TextMeshPro text)
     {
-        text.color = Color.white;
-        text.outlineColor = new Color32(35, 24, 16, 255);
-        text.outlineWidth = 0.25f;
+        text.color = new Color32(38, 22, 9, 255);
+        text.outlineColor = new Color32(232, 184, 116, 255);
+        text.outlineWidth = 0.08f;
     }
 
     private SpriteRenderer GetCardSpriteRenderer()

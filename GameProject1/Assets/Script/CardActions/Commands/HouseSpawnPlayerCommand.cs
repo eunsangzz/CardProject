@@ -14,12 +14,7 @@ public class HouseSpawnPlayerCommand : ICardCommand
         gameData.PlayerCount >= 2 &&
         gameData.gold > 15;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        gameData.AddGold(-15);
-        yield return new UnityEngine.WaitForSeconds(Duration);
-        cardManager.SpawnPlayerCard();
-        gameData.AddPlayer(1);
-        gameData.AddWorker(1);
-    }
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.Player };
+    public int GoldCost => 15;
+
 }

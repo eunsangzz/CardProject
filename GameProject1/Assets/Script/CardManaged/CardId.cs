@@ -29,3 +29,9 @@ public enum CardId
     WoodSword = 103,
     IronSword = 104
 }
+
+public enum WeaponType
+{
+    None = 0,
+    WoodSword = 1
+}

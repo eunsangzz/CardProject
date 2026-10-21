@@ -53,6 +53,9 @@ public class HUDManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI startText;
 
     private bool _timerLayoutAdjusted;
+    public RectTransform FoodAnchor => FoodCountText != null ? FoodCountText.rectTransform : null;
+    public RectTransform TimerAnchor => slTimer != null ? slTimer.GetComponent<RectTransform>() : null;
+    public RectTransform CardCountAnchor => CardCountText != null ? CardCountText.rectTransform : null;
     private int _cachedPlayer;
     private int _cachedFood;
 
@@ -70,6 +73,8 @@ public class HUDManager : MonoBehaviour
         ApplyCookieRunFontToTexts();
         ConfigureTimerText();
         SetStaticTexts();
+        if (QuestText != null) QuestText.gameObject.SetActive(false);
+        if (QuestNumText != null) QuestNumText.gameObject.SetActive(false);
 
         GameData gd = DataController.instance != null
             ? DataController.instance.gameData
@@ -95,7 +100,6 @@ public class HUDManager : MonoBehaviour
         GameEvents.OnDayChanged += UpdateDay;
         GameEvents.OnWorkerChanged += UpdateWorker;
         GameEvents.OnInventoryChanged += UpdateInventory;
-        GameEvents.OnQuestChanged += UpdateQuest;
     }
 
     private void OnDisable()
@@ -107,7 +111,6 @@ public class HUDManager : MonoBehaviour
         GameEvents.OnDayChanged -= UpdateDay;
         GameEvents.OnWorkerChanged -= UpdateWorker;
         GameEvents.OnInventoryChanged -= UpdateInventory;
-        GameEvents.OnQuestChanged -= UpdateQuest;
     }
 
     private void UpdateGold(int value)
@@ -171,12 +174,6 @@ public class HUDManager : MonoBehaviour
         if (GoalText) GoalText.text = "목표 : 금괴 10 / " + gd.GoldIngotCard;
     }
 
-    private void UpdateQuest(int questNum)
-    {
-        if (QuestText) QuestText.text = GetQuestText(questNum);
-        if (QuestNumText) QuestNumText.text = questNum.ToString();
-    }
-
     private void SetStaticTexts()
     {
         if (tutoBuyText) tutoBuyText.text = "3골드로 카드를 구매합니다.";
@@ -197,24 +194,8 @@ public class HUDManager : MonoBehaviour
         }
         if (tutoStoreUpText) tutoStoreUpText.text = "100골드로 상점을 업그레이드할 수 있습니다. 새로운 재료가 나옵니다.";
 
-        if (gameOverText) gameOverText.text = "게임오버!\n모든 주민이\n음식 부족으로 죽었습니다.";
+        if (gameOverText) gameOverText.text = "게임오버!\n모든 주민이\n모두 사라졌습니다.";
         if (startText) startText.text = "목표를 달성했습니다.\n게임 클리어!";
-    }
-
-    private static string GetQuestText(int questNum)
-    {
-        return questNum switch
-        {
-            0 => "구매 버튼을 눌러 카드를 구매하세요.",
-            1 => "나무 카드 위에 주민을 올려 목재를 얻으세요.",
-            2 => "목재를 판매하고 바나나를 채집하세요.",
-            3 => "제작으로 광산 또는 제재소를 만드세요.",
-            4 => "광산 또는 제재소를 만드세요.",
-            5 => "100골드를 모아 상점을 업그레이드하세요.",
-            6 => "화로를 만들어 금괴를 만드세요.",
-            7 => "퀘스트 완료! 목표를 달성하세요.",
-            _ => ""
-        };
     }
 
     private void ConfigureTimerText()

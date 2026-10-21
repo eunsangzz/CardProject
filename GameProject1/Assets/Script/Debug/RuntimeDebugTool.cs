@@ -206,8 +206,7 @@ public class RuntimeDebugTool : MonoBehaviour
         sb.AppendLine($"CardCount / Limit: {gd.CardCount} / {gd.CardLimit}");
         sb.AppendLine($"Players / Workers / Enemies: {gd.PlayerCount} / {gd.Woker} / {gd.EnemyCount}");
         sb.AppendLine($"Day / Stage / Boss: {gd.Day} / {gd.Stage} / {gd.BossStage}");
-        sb.AppendLine($"Quest: {gd.QusetNum}");
-        sb.AppendLine($"Flags: Sell={gd.Sell}, Skill={gd.Skill}, Fight={gd.Fight}, EndDay={gd.endDay}");
+        sb.AppendLine($"Phase: {DayNightManager.Instance?.Phase}, Selling: {DayNightManager.Instance?.IsSelling}, Skill={gd.Skill}, Fight={gd.Fight}");
         sb.AppendLine($"Runtime Cards: {gd.Card.Count}");
         sb.AppendLine();
         sb.AppendLine("Cards");

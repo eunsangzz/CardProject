@@ -10,13 +10,7 @@ public class StrawberryTreeToStrawberryCommand : ICardCommand
     public bool ConsumeTarget => true;
     public bool CanExecute(GameData gameData) => gameData.Woker >= WorkerCost;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        for (int i = 0; i < 3; i++)
-        {
-            yield return new UnityEngine.WaitForSeconds(2f);
-            cardManager.CreateBasicCard(6);
-            gameData.addCardCount(6);
-        }
-    }
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.StrawBerry, CardId.StrawBerry, CardId.StrawBerry };
+    public int GoldCost => 0;
+
 }

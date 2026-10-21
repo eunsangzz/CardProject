@@ -10,14 +10,7 @@ public class TreeToWoodCommand : ICardCommand
     public bool ConsumeTarget => true;
     public bool CanExecute(GameData gameData) => gameData.Woker >= WorkerCost;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        yield return new UnityEngine.WaitForSeconds(2f);
-        cardManager.CreateBasicCard(0);
-        gameData.addCardCount(0);
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.Wood, CardId.Wood };
+    public int GoldCost => 0;
 
-        yield return new UnityEngine.WaitForSeconds(2f);
-        cardManager.CreateBasicCard(0);
-        gameData.addCardCount(0);
-    }
 }

@@ -2,14 +2,20 @@ using UnityEngine;
 
 public class ResidentCombatStats : MonoBehaviour
 {
-    public const int DefaultAttackPower = 2;
-    public const int DefaultMaxHealth = 10;
+    [Header("Card Stats")]
+    [SerializeField, Min(1), Tooltip("새 주민 카드의 공격력입니다.")]
+    private int initialAttackPower = 6;
+
+    [SerializeField, Min(1), Tooltip("새 주민 카드의 최대 체력입니다.")]
+    private int initialMaxHealth = 18;
 
     private CardIdentity _identity;
 
     private CardCombatData CombatData => _identity.Data.combat;
 
-    public int AttackPower => CombatData.attackPower;
+    public int AttackPower => CombatData.attackPower + WeaponAttackBonus;
+    public WeaponType WeaponType => CombatData.weaponType;
+    public int WeaponAttackBonus => GetWeaponAttackBonus(WeaponType);
     public int MaxHealth => CombatData.maxHealth;
     public int CurrentHealth => CombatData.currentHealth;
     public ArmorType ArmorType => CombatData.armorType;
@@ -22,9 +28,16 @@ public class ResidentCombatStats : MonoBehaviour
         Bind(identity);
 
         CombatData.enabled = true;
-        CombatData.attackPower = DefaultAttackPower;
-        CombatData.maxHealth = DefaultMaxHealth;
-        CombatData.currentHealth = DefaultMaxHealth;
+        CombatData.attackPower = initialAttackPower;
+        CombatData.maxHealth = initialMaxHealth;
+        CombatData.currentHealth = initialMaxHealth;
+        CombatData.weaponType = WeaponType.None;
+    }
+
+    private void OnValidate()
+    {
+        initialAttackPower = Mathf.Max(1, initialAttackPower);
+        initialMaxHealth = Mathf.Max(1, initialMaxHealth);
     }
 
     public void Bind(CardIdentity identity)
@@ -38,6 +51,7 @@ public class ResidentCombatStats : MonoBehaviour
     public void TakeDamage(int damage)
     {
         if (damage <= 0 || IsDead) return;
+        GameSaveController.RequestSave();
 
         if (CombatData.armorType != ArmorType.None && CombatData.armorDurability > 0)
         {
@@ -62,13 +76,31 @@ public class ResidentCombatStats : MonoBehaviour
     {
         if (amount <= 0 || IsDead) return;
         CombatData.currentHealth = Mathf.Min(MaxHealth, CurrentHealth + amount);
+        GameSaveController.RequestSave();
     }
 
     public void EquipArmor(ArmorType armorType)
     {
         CombatData.armorType = armorType;
         CombatData.armorDurability = GetArmorMaxDurability(armorType);
+        GameSaveController.RequestSave();
     }
+
+    public bool TryEquipWeapon(WeaponType weapon)
+    {
+        if (!IsInitialized || IsDead || GetWeaponAttackBonus(weapon) <= WeaponAttackBonus)
+            return false;
+        // Equipment is a separate bonus, so repeated grants never stack base attack.
+        CombatData.weaponType = weapon;
+        GameSaveController.RequestSave();
+        return true;
+    }
+
+    public static int GetWeaponAttackBonus(WeaponType weapon) =>
+        weapon == WeaponType.WoodSword ? 2 : 0;
+
+    public static string GetWeaponName(WeaponType weapon) =>
+        weapon == WeaponType.WoodSword ? "목검" : "없음";
 
     public void ResetArmorForBattle()
     {

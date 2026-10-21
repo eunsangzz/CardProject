@@ -20,10 +20,7 @@ public class ForgeGoldCommand : ICardCommand
         gameData.GoldCard >= 1 &&
         gameData.BranchCard >= 1;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        yield return new UnityEngine.WaitForSeconds(Duration);
-        cardManager.CreateIntermediateCard(3);
-        gameData.addCardCount(12);
-    }
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.GoldIngot };
+    public int GoldCost => 0;
+
 }

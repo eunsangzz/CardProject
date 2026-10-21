@@ -81,6 +81,7 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
 
     private void RefreshSceneUi()
     {
+        if (FindObjectOfType<StartMenuController>() != null) { _canvas = null; return; }
         _canvas = ResolveScreenUiCanvas();
         if (_canvas == null)
             return;
@@ -321,7 +322,7 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
         for (int i = 0; i < canvases.Length; i++)
         {
             Canvas canvas = canvases[i];
-            if (canvas == null || IsCardAttachedCanvas(canvas))
+            if (canvas == null || canvas.GetComponent<TutorialView>() != null || IsCardAttachedCanvas(canvas))
                 continue;
 
             if (fallback == null)
@@ -374,9 +375,9 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
 
     private void HideCardSkillUi()
     {
-        GameData gd = DataController.instance != null
-            ? DataController.instance.gameData
-            : null;
+        // Layout must not create a gameplay save in menus or empty test scenes.
+        DataController dataController = FindObjectOfType<DataController>();
+        GameData gd = dataController != null ? dataController.gameData : null;
 
         if (gd != null)
             gd.Skill = false;

@@ -11,5 +11,5 @@ public static class GameEvents
 
     public static Action OnInventoryChanged;
 
-    public static Action<int> OnQuestChanged;
+
 }

@@ -2,9 +2,21 @@ using UnityEngine;
 
 public class EnemyCombatStats : MonoBehaviour
 {
-    [SerializeField] private int attackPower = 1;
-    [SerializeField] private int maxHealth = 5;
-    [SerializeField] private int currentHealth = 5;
+    public string SaveId { get; private set; } = System.Guid.NewGuid().ToString("N");
+    public string SaveKind { get; set; } = "DefaultEnemy";
+    public SavedEnemy CaptureState() => new SavedEnemy
+    { id = SaveId, kind = SaveKind, attack = attackPower, maximumHealth = maxHealth, health = currentHealth };
+    public void RestoreState(SavedEnemy state)
+    { SaveId = state.id; SaveKind = state.kind; attackPower = state.attack; maxHealth = state.maximumHealth; currentHealth = state.health; }
+    [Header("Card Stats")]
+    [SerializeField, Min(1), Tooltip("카드에 표시되고 전투에 사용되는 공격력입니다.")]
+    private int attackPower = 1;
+
+    [SerializeField, Min(1), Tooltip("새로 생성된 적의 최대 체력입니다.")]
+    private int maxHealth = 5;
+
+    [SerializeField, HideInInspector]
+    private int currentHealth;
 
     public int AttackPower => attackPower;
     public int MaxHealth => maxHealth;
@@ -20,10 +32,17 @@ public class EnemyCombatStats : MonoBehaviour
 
     private void Awake()
     {
-        if (maxHealth <= 0)
-            maxHealth = 5;
+        maxHealth = Mathf.Max(1, maxHealth);
+        attackPower = Mathf.Max(1, attackPower);
+        currentHealth = maxHealth;
+    }
 
-        if (currentHealth <= 0)
+    private void OnValidate()
+    {
+        maxHealth = Mathf.Max(1, maxHealth);
+        attackPower = Mathf.Max(1, attackPower);
+
+        if (!Application.isPlaying)
             currentHealth = maxHealth;
     }
 

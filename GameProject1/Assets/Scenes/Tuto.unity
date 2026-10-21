@@ -2954,7 +2954,7 @@ MonoBehaviour:
   - id: 18
     prefab: {fileID: 2683548558265663452, guid: 3cccb221a361a6a43b53df03eb845551, type: 3}
   - id: 19
-    prefab: {fileID: 0}
+    prefab: {fileID: 2683548558265663452, guid: fff19b64d86936340ad8c927247d7e85, type: 3}
   - id: 100
     prefab: {fileID: 2683548558265663452, guid: 56efe3c0348f5484e97a59757c08a75d, type: 3}
   - id: 20
@@ -3224,6 +3224,7 @@ GameObject:
   - component: {fileID: 918695584}
   - component: {fileID: 918695583}
   - component: {fileID: 918695582}
+  - component: {fileID: 918695589}
   m_Layer: 0
   m_Name: Manager
   m_TagString: Untagged
@@ -7607,3 +7608,17 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2094526745}
   m_CullTransparentMesh: 1
+
+--- !u!114 &918695589
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 918695581}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4158c99165e46ef8369afc614363c8d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  scenario: {fileID: 11400000, guid: a873c3a7d4824337bf89e9b7fef913fd, type: 2}

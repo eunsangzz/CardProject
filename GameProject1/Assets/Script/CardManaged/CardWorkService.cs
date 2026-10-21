@@ -22,6 +22,20 @@ public static class CardWorkService
     private static readonly Dictionary<GameObject, WorkHandle> _workByCard =
         new Dictionary<GameObject, WorkHandle>();
 
+    public static void ResetSession()
+    {
+        WorkExecution.ResetSession();
+        foreach (WorkHandle handle in new HashSet<WorkHandle>(_workByCard.Values))
+        {
+            handle.IsCanceled = true;
+            if (handle.Progress != null) handle.Progress.Finish();
+            foreach (GameObject card in handle.Participants)
+                if (card != null) SetDragEnabled(card, true);
+        }
+        _workByCard.Clear();
+        _lockedCards.Clear();
+    }
+
     public static bool IsLocked(GameObject card)
     {
         return card != null && _lockedCards.Contains(card);
@@ -78,6 +92,9 @@ public static class CardWorkService
         out WorkHandle handle)
     {
         handle = new WorkHandle();
+        if (!GameTimeController.CanStartWork)
+            return false;
+
         if (residentCount <= 0)
             return false;
 
@@ -116,6 +133,7 @@ public static class CardWorkService
             handle.Participants.Add(card);
             handle.OriginalPositions[card] = card.transform.position;
 
+            _workByCard[card] = handle;
             Lock(card);
             SetDragEnabled(card, false);
 
@@ -144,6 +162,7 @@ public static class CardWorkService
                 CardStackService.Detach(card);
                 handle.Participants.Add(card);
                 handle.OriginalPositions[card] = card.transform.position;
+                _workByCard[card] = handle;
                 Lock(card);
                 SetDragEnabled(card, false);
             }
@@ -174,6 +193,8 @@ public static class CardWorkService
             CanCancel = canCancel,
             OnCancel = onCancel
         };
+        if (!GameTimeController.CanStartWork)
+            return false;
 
         if (residents == null || residents.Count == 0)
             return false;
@@ -225,6 +246,7 @@ public static class CardWorkService
 
     public static bool TryCancelWork(GameObject card)
     {
+        if (!GameplayAccess.CanInteract) return false;
         if (card == null ||
             !_workByCard.TryGetValue(card, out WorkHandle handle) ||
             handle == null ||
@@ -235,8 +257,8 @@ public static class CardWorkService
         }
 
         handle.IsCanceled = true;
+        EndResidentWork(handle, false);
         handle.OnCancel?.Invoke();
-        EndResidentWork(handle);
         return true;
     }
 
@@ -258,7 +280,17 @@ public static class CardWorkService
         }
     }
 
-    public static void EndResidentWork(WorkHandle handle)
+    public static WorkHandle RestoreWork(List<GameObject> residents, List<GameObject> materials, bool canCancel)
+    {
+        var handle = new WorkHandle { CanCancel = canCancel, AnchorPosition = residents[0].transform.position };
+        foreach (var resident in residents) AddParticipant(handle, resident, true);
+        foreach (var material in materials) AddParticipant(handle, material, false);
+        CardStackService.CreateWorkStack(residents[0], handle.Participants);
+        handle.Progress = residents[0].GetComponent<CardWorkProgress>() ?? residents[0].AddComponent<CardWorkProgress>();
+        return handle;
+    }
+
+    public static void EndResidentWork(WorkHandle handle, bool merge = true)
     {
         if (handle == null)
             return;
@@ -271,6 +303,9 @@ public static class CardWorkService
             GameObject card = handle.Participants[i];
             if (card == null) continue;
 
+            // A pooled object can already belong to a different, newly started job.
+            if (_workByCard.TryGetValue(card, out var current) && current != handle) continue;
+
             CardStackService.Detach(card);
             _workByCard.Remove(card);
 
@@ -281,7 +316,7 @@ public static class CardWorkService
             Unlock(card);
         }
 
-        for (int i = 0; i < handle.Residents.Count; i++)
+        for (int i = 0; merge && i < handle.Residents.Count; i++)
         {
             GameObject resident = handle.Residents[i];
             if (resident != null)

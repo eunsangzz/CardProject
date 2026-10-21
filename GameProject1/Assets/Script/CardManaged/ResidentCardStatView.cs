@@ -36,7 +36,9 @@ public class ResidentCardStatView : MonoBehaviour
         if (stats == null || !stats.IsInitialized)
             return;
 
-        healthArmorText.text = stats.CurrentHealth + "+" + stats.ArmorDurability;
+        healthArmorText.text = stats.ArmorDurability > 0
+            ? stats.CurrentHealth + "+" + stats.ArmorDurability
+            : stats.CurrentHealth.ToString();
         attackText.text = stats.AttackPower.ToString();
     }
 
@@ -52,7 +54,7 @@ public class ResidentCardStatView : MonoBehaviour
         Bounds cardBounds = spriteRenderer.bounds;
         float width = cardBounds.size.x;
         float height = cardBounds.size.y;
-        float bottomY = cardBounds.min.y + height * 0.13f;
+        float bottomY = cardBounds.min.y + height * 0.17f;
         float textZ = spriteRenderer.transform.position.z - 0.2f;
 
         healthArmorText.transform.SetParent(transform, true);
@@ -60,9 +62,9 @@ public class ResidentCardStatView : MonoBehaviour
         KeepWorldTextScale(healthArmorText.transform);
         KeepWorldTextScale(attackText.transform);
         healthArmorText.transform.position =
-            new Vector3(cardBounds.min.x + width * 0.19f, bottomY, textZ);
+            new Vector3(cardBounds.min.x + width * 0.405f, bottomY, textZ);
         attackText.transform.position =
-            new Vector3(cardBounds.min.x + width * 0.81f, bottomY, textZ);
+            new Vector3(cardBounds.min.x + width * 0.795f, bottomY, textZ);
 
         healthArmorText.fontSize = 2.4f;
         attackText.fontSize = 2.4f;
@@ -92,9 +94,9 @@ public class ResidentCardStatView : MonoBehaviour
 
     private static void ApplyReadableStyle(TextMeshPro text)
     {
-        text.color = Color.white;
-        text.outlineColor = new Color32(35, 24, 16, 255);
-        text.outlineWidth = 0.25f;
+        text.color = new Color32(38, 22, 9, 255);
+        text.outlineColor = new Color32(232, 184, 116, 255);
+        text.outlineWidth = 0.08f;
     }
 
     private SpriteRenderer GetCardSpriteRenderer()

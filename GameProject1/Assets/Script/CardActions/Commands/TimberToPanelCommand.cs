@@ -19,15 +19,7 @@ public class TimberToPanelCommand : ICardCommand
         gameData.BranchCard >= 1 &&
         gameData.gold >= 1;
 
-    public IEnumerator Execute(CardManager cardManager, GameData gameData)
-    {
-        if (gameData.QusetNum == 4)
-            gameData.AddQuest(1);
-        if (gameData.QusetNum == 6)
-            gameData.AddQuest(1);
+    public IReadOnlyList<CardId> Outputs => new[] { CardId.Panel };
+    public int GoldCost => 0;
 
-        yield return new UnityEngine.WaitForSeconds(Duration);
-        cardManager.CreateIntermediateCard(0);
-        gameData.addCardCount(14);
-    }
 }

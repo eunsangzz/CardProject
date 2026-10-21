@@ -27,6 +27,16 @@ public sealed class CardWorkProgress : MonoBehaviour
             _slider.gameObject.SetActive(false);
     }
 
+    public void ShowRemaining(float duration, float remaining)
+    {
+        EnsureSlider();
+        _running = false;
+        _slider.minValue = 0;
+        _slider.maxValue = duration;
+        _slider.value = remaining;
+        _slider.gameObject.SetActive(true);
+    }
+
     private void Update()
     {
         if (!_running || _slider == null)

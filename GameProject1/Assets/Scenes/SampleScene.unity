@@ -1848,6 +1848,7 @@ GameObject:
   - component: {fileID: 519420034}
   - component: {fileID: 519420035}
   - component: {fileID: 519420036}
+  - component: {fileID: 519420037}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -2017,6 +2018,29 @@ MonoBehaviour:
   - {fileID: 2683548558265663452, guid: 19cbe83c66725b14492810d7ec5543ea, type: 3}
   ErrorUi: {fileID: 0}
   CraftUI: {fileID: 1817777810}
+--- !u!114 &519420037
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2feda17b7cf4c1141bff554005d469ed, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  dayDuration: 120
+  cardManager: {fileID: 519420035}
+  sellUi: {fileID: 413550840}
+  enemyPrefab: {fileID: 1000000000000000000, guid: 2e2459395ab74d9d8e22799a7f7f4b20, type: 3}
+  enemyParent: {fileID: 0}
+  firstEnemyDay: 2
+  recurringEnemyDayInterval: 7
+  enemyGrowthDayInterval: 14
+  baseEnemyHealth: 5
+  baseEnemyAttack: 1
+  baseEnemySpawnCount: 1
 --- !u!1 &538314022
 GameObject:
   m_ObjectHideFlags: 0

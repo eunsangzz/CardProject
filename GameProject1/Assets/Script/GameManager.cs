@@ -11,6 +11,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private bool resetOnStart = true; //세이브 적용시 fasle
 
     private GameData _gd;
+    public bool IsResetting { get; private set; }
 
     private void Awake()
     {
@@ -21,12 +22,13 @@ public class GameManager : MonoBehaviour
         }
 
         Instance = this;
-        DontDestroyOnLoad(gameObject);
+        GameSaveController.PrepareSceneEntry();
+        // This object also owns scene UI and card references.
 
         _gd = DataController.instance.gameData;
         _gd.EnsureRuntimeDefaults();
 
-        if (resetOnStart)
+        if (resetOnStart && !GameSaveController.IsRestoring)
             resetForNewGame();
     }
 
@@ -34,15 +36,36 @@ public class GameManager : MonoBehaviour
     private void Start()
     {
         RecalculateTotals();
+        var factory = FindObjectOfType<CardFactory>();
+        if (factory != null && factory.HasPrefab(CardId.Player))
+            StartCoroutine(gameObject.AddComponent<GameSaveController>().Initialize());
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            GameplayEvents.BeginSession();
+            Instance = null;
+        }
     }
 
     private void LoadMainSecne()
     {
-        SceneManager.LoadScene("MainScene");
+        SceneManager.LoadScene(GameSessionLauncher.StartScene);
     }
 
     public void resetForNewGame()
     {
+        IsResetting = true;
+        GameplayEvents.BeginSession();
+        DayNightManager.Instance?.PrepareForNewGame();
+        foreach (var manager in FindObjectsOfType<CardManager>()) manager.StopAllCoroutines();
+        foreach (var manager in FindObjectsOfType<CraftManager>()) manager.StopAllCoroutines();
+        CardWorkService.ResetSession();
+        CardStackService.ResetSession();
+        TurnBattleManager.ResetSession();
+
         _gd.storeUpgrade = 0;
 
         _gd.WoodCard = 0;
@@ -89,12 +112,9 @@ public class GameManager : MonoBehaviour
         _gd.Boss2Hp = 70;
 
         _gd.SetWorker(1);
-        _gd.SetQuest(0);
 
         // 상태 플래그
-        _gd.Sell = false;
         _gd.Skill = false;
-        _gd.endDay = false;
         _gd.Fight = false;
         _gd.FirstNightEnemySpawned = false;
 
@@ -103,6 +123,10 @@ public class GameManager : MonoBehaviour
         _gd.Card.Clear();
 
         RecalculateTotals();
+        DayNightManager.Instance?.ResetDayCycle();
+        GameTimeController.ResetForNewGame();
+        IsResetting = false;
+        GameplayEvents.RaiseSessionReset();
     }
 
     private static int ComputeFoodCount(GameData gd)

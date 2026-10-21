@@ -52,6 +52,7 @@ public class MouseDrag : MonoBehaviour
 
     private void OnMouseDown()
     {
+        if (!GameplayAccess.CanInteract) return;
         if (_cam == null ||
             CardWorkService.IsAnyLocked(CardStackService.GetCards(gameObject)))
             return;
@@ -86,6 +87,7 @@ public class MouseDrag : MonoBehaviour
 
     private void OnMouseDrag()
     {
+        if (!GameplayAccess.CanInteract) { EndInterruptedDrag(); return; }
         if (!_dragging || _cam == null)
             return;
 
@@ -110,6 +112,7 @@ public class MouseDrag : MonoBehaviour
 
     private void OnMouseUp()
     {
+        if (!GameplayAccess.CanInteract) { EndInterruptedDrag(); return; }
         if (!_dragging)
             return;
 
@@ -122,6 +125,19 @@ public class MouseDrag : MonoBehaviour
             HideShadow();
         else
             UpdateShadowPosition();
+    }
+
+    private void Update()
+    {
+        if (_dragging && !GameplayAccess.CanInteract) EndInterruptedDrag();
+    }
+
+    private void EndInterruptedDrag()
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        RestoreDraggedCardsSortingOrder();
+        HideShadow();
     }
 
     private void BeginStackDrag()

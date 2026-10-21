@@ -39,21 +39,18 @@ public class CraftManager : MonoBehaviour
         public float Duration { get; }
         public CardId OutputCardId { get; }
         public System.Action OnSuccess { get; }
-        public System.Func<bool> QuestAdvanceIf { get; }
         public IReadOnlyList<Req> Requirements => _reqs;
         private readonly List<Req> _reqs;
 
         public CraftRecipe(int workerCost, float duration, CardId outputCardId,
             System.Action onSuccess,
-            List<Req> requirements,
-            System.Func<bool> questAdvanceIf = null)
+            List<Req> requirements)
         {
             WorkerCost = workerCost;
             Duration = duration;
             OutputCardId = outputCardId;
             OnSuccess = onSuccess;
             _reqs = requirements;
-            QuestAdvanceIf = questAdvanceIf;
         }
 
         public bool CanCraft()
@@ -160,8 +157,7 @@ public class CraftManager : MonoBehaviour
                   {
                     new Req(() => DataController.instance.gameData.WoodCard, 1, removeIndex: 0),
                     new Req(() => DataController.instance.gameData.StoneCard, 3, removeIndex: 1),
-                  },
-                  questAdvanceIf: () => DataController.instance.gameData.QusetNum == 3)
+                  })
             },
 
             // ForgeCraft: Branch 1 + Brick 2, 30초 후 CraftCardSet[1], ForgeCard++
@@ -175,8 +171,7 @@ public class CraftManager : MonoBehaviour
               {
                     new Req(() => DataController.instance.gameData.BranchCard, 1, removeIndex: 10),
                     new Req(() => DataController.instance.gameData.BrickCard, 2, removeIndex: 13),
-              },
-              questAdvanceIf: () => DataController.instance.gameData.QusetNum == 3)
+              })
             },
 
             // TimberCraft: Wood 3 + Stone 1, 15초 후 CraftCardSet[2], TimberCard++
@@ -190,8 +185,7 @@ public class CraftManager : MonoBehaviour
               {
                     new Req(() => DataController.instance.gameData.WoodCard, 3, removeIndex: 0),
                     new Req(() => DataController.instance.gameData.StoneCard, 1, removeIndex: 1),
-              },
-              questAdvanceIf: () => DataController.instance.gameData.QusetNum == 3)
+              })
             },
             {
             "ArmoryCraft", new CraftRecipe(
@@ -212,6 +206,12 @@ public class CraftManager : MonoBehaviour
 
     public void CardCraft()
     {
+        if (!GameTimeController.CanStartWork)
+        {
+            SetActiveIfExists(ErrorUi, true);
+            return;
+        }
+
         var gd = DataController.instance.gameData;
 
         GameObject selected = EventSystem.current != null
@@ -281,6 +281,9 @@ public class CraftManager : MonoBehaviour
 
     public bool TryStartWorkFromStack(IList<GameObject> stackCards)
     {
+        if (!GameTimeController.CanStartWork)
+            return false;
+
         if (stackCards == null || stackCards.Count == 0)
             return false;
 
@@ -356,6 +359,7 @@ public class CraftManager : MonoBehaviour
         CardWorkService.WorkHandle workHandle,
         bool workerAlreadyReserved = false)
     {
+        int version = GameplayEvents.SessionVersion;
         var gd = DataController.instance.gameData;
 
         if (!workerAlreadyReserved)
@@ -364,28 +368,14 @@ public class CraftManager : MonoBehaviour
         SetActiveIfExists(CraftUI, false);
         HideAllCategoryPanels();
 
-        yield return new WaitForSeconds(recipe.Duration);
-
-        if (workHandle != null && workHandle.IsCanceled)
-            yield break;
-
-        recipe.ConsumeMaterials(_cardManager, reserved);
-        SpawnCraftOutput(recipe.OutputCardId, outputPosition);
-
-        if (recipe.QuestAdvanceIf != null && recipe.QuestAdvanceIf())
-            gd.AddQuest(1);
-
-        recipe.OnSuccess?.Invoke();
-
-        gd.AddWorker(recipe.WorkerCost);
-        CardWorkService.EndResidentWork(workHandle);
-
-        RecalcSafe();
+        WorkExecution.Instance.BeginCraft(recipe.OutputCardId, recipe.Duration, workHandle,
+            reserved.ConvertAll(item => item.Card));
         yield break;
     }
 
     public void CraftUi()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         GameObject clickObject = EventSystem.current != null
             ? EventSystem.current.currentSelectedGameObject
             : null;
@@ -402,6 +392,7 @@ public class CraftManager : MonoBehaviour
 
     public void backspaceBtn()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         SetActiveIfExists(CraftList, true);
         HideAllCategoryPanels();
     }
@@ -547,15 +538,15 @@ public class CraftManager : MonoBehaviour
         return null;
     }
 
-    private void SpawnCraftOutput(CardId id, Vector3? preferredPosition = null)
+    private bool SpawnCraftOutput(CardId id, Vector3? preferredPosition = null)
     {
         var gd = DataController.instance.gameData;
         gd.EnsureRuntimeDefaults();
 
-        if (spawner == null) return;
+        if (spawner == null) return false;
 
         var go = spawner.Spawn((int)id);
-        if (go == null) return;
+        if (go == null) return false;
 
         Vector3 position = preferredPosition ?? GetRandomSpawnPos();
         position.z = 0f;
@@ -563,6 +554,7 @@ public class CraftManager : MonoBehaviour
         go.name = id.ToString();
         gd.Card.Add(go);
         RecalcSafe();
+        return true;
     }
 
     private void SpawnCraftOutput(int prefabIndex)
@@ -616,15 +608,18 @@ public class CraftManager : MonoBehaviour
 
         if(gd.WoodCard >= 2 && gd.StoneCard >= 2 && gd.IronIngotCard >= 2)
         {
-            for (int i = 0; i < 2; i++)
+            var materials = new List<GameObject>();
+            foreach (int index in new[] { 0, 1, 11 })
             {
-                _cardManager.removeCard(0);
-                _cardManager.removeCard(1);
-                _cardManager.removeCard(11);
+                var available = _cardManager.FindAvailableCardsByIndex(index, 2);
+                if (available.Count < 2) { SetActiveIfExists(ErrorUi, true); return; }
+                materials.AddRange(available);
             }
-
-            gd.Add(GameData.CardType.Kitchen, 1);
+            if (!_cardManager.ForceSpawnCard(CardId.Kitchen)) return;
+            foreach (var material in materials)
+                if (_cardManager.TryGetCardIndexForCard(material, out int index)) _cardManager.RemoveSpecificCard(material, index);
             RecalcSafe();
+            GameplayEvents.RaiseWorkCompleted(new WorkResult("Craft:Kitchen", new[] { CardId.Kitchen }));
         }
         else
         {

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 
@@ -47,72 +48,141 @@ public class TurnBattleManager : MonoBehaviour
         _instance = this;
     }
 
-    public void StartBattle()
+    public static void ResetSession()
     {
-        if (IsBattleRunning)
-            return;
-
-        StartCoroutine(BattleRoutine());
+        if (_instance != null)
+        {
+            _instance.StopAllCoroutines();
+            _instance._state = new SavedBattle();
+            SetResidentDragging(GetLivingResidents(), true);
+            foreach (var enemy in GetLivingEnemies())
+                enemy.GetComponent<EnemyAI>()?.LeaveBattle();
+        }
+        IsBattleRunning = false;
     }
 
-    private IEnumerator BattleRoutine()
+    private void OnDestroy()
     {
+        if (_instance != this) return;
+        _instance = null;
+        IsBattleRunning = false;
+    }
+
+    private SavedBattle _state = new SavedBattle();
+    private Vector3 _attackerOrigin, _targetOrigin;
+    public SavedBattle CaptureState() => SaveCopy.Of(_state);
+    public void RestoreState(SavedBattle state)
+    {
+        StopAllCoroutines();
+        _state = SaveCopy.Of(state);
+        IsBattleRunning = state.running;
+        if (!state.running) return;
+        ArrangeForBattle(GetLivingResidents(), GetLivingEnemies());
+        SetResidentDragging(GetLivingResidents(), false);
+        CaptureAttackOrigins();
+    }
+    public void StartBattle()
+    {
+        if (IsBattleRunning || GameTimeController.IsSimulationPaused || GameplayAccess.IsGameOver || GameSaveController.IsRestoring) return;
+        var residents = GetLivingResidents(); var enemies = GetLivingEnemies();
+        if (residents.Count == 0 || enemies.Count == 0) return;
+        _state = new SavedBattle { running = true,
+            residents = residents.Select(r => r.GetComponent<CardIdentity>().UniqueId).ToList(),
+            enemies = enemies.Select(e => e.SaveId).ToList() };
         IsBattleRunning = true;
-
-        List<ResidentCombatStats> residents = GetLivingResidents();
-        List<EnemyCombatStats> enemies = GetLivingEnemies();
-
-        if (residents.Count == 0 || enemies.Count == 0)
-        {
-            EndBattle(enemies);
-            yield break;
-        }
-
         ArrangeForBattle(residents, enemies);
         ResetResidentArmorForBattle(residents);
         SetResidentDragging(residents, false);
-
-        while (residents.Count > 0 && enemies.Count > 0)
+        GameSaveController.RequestSave();
+    }
+    private ResidentCombatStats Resident(string id) => GetLivingResidents().Find(r => r.GetComponent<CardIdentity>().UniqueId == id);
+    private EnemyCombatStats Enemy(string id) => GetLivingEnemies().Find(e => e.SaveId == id);
+    private Transform Actor(string id)
+    {
+        var resident = Resident(id); if (resident != null) return resident.transform;
+        var enemy = Enemy(id); return enemy != null ? enemy.transform : null;
+    }
+    private void CaptureAttackOrigins()
+    {
+        var attacker = Actor(_state.attacker); var target = Actor(_state.target);
+        if (attacker != null) _attackerOrigin = attacker.position;
+        if (target != null) _targetOrigin = target.position;
+    }
+    private void Update()
+    {
+        if (!IsBattleRunning) return;
+        if (GameplayAccess.IsGameOver) { EndBattle(GetLivingEnemies()); return; }
+        if (GameTimeController.IsSimulationPaused || GameSaveController.IsRestoring) return;
+        var residents = GetLivingResidents(); var enemies = GetLivingEnemies();
+        if (residents.Count == 0 || enemies.Count == 0) { EndBattle(enemies); return; }
+        if (_state.stage == 0)
         {
-            for (int i = 0; i < residents.Count && enemies.Count > 0; i++)
+            var roster = _state.enemyTurn ? _state.enemies : _state.residents;
+            if (_state.index >= roster.Count)
             {
-                ResidentCombatStats resident = residents[i];
-                if (resident == null || resident.IsDead) continue;
-
-                EnemyCombatStats target = FindLowestHealthEnemy(enemies);
-                if (target == null) break;
-
-                yield return Attack(
-                    resident.transform,
-                    target.transform,
-                    resident.AttackPower,
-                    ResidentHitChance,
-                    damage => target.TakeDamage(damage));
-
-                RemoveDeadEnemies(enemies);
-                yield return new WaitForSeconds(turnDelay);
+                _state.enemyTurn = !_state.enemyTurn; _state.index = 0;
+                if (!_state.enemyTurn)
+                {
+                    _state.residents = residents.Select(r => r.GetComponent<CardIdentity>().UniqueId).ToList();
+                    _state.enemies = enemies.Select(e => e.SaveId).ToList();
+                }
+                return;
             }
-
-            for (int i = 0; i < enemies.Count && residents.Count > 0; i++)
+            _state.attacker = roster[_state.index];
+            if (Actor(_state.attacker) == null) { _state.index++; return; }
+            if (_state.enemyTurn)
             {
-                EnemyCombatStats enemy = enemies[i];
-                if (enemy == null || enemy.IsDead) continue;
-
-                ResidentCombatStats target = residents[Random.Range(0, residents.Count)];
-
-                yield return Attack(
-                    enemy.transform,
-                    target.transform,
-                    enemy.AttackPower,
-                    EnemyHitChance,
-                    damage => target.TakeDamage(damage));
-
-                RemoveDeadResidents(residents);
-                yield return new WaitForSeconds(turnDelay);
+                var target = residents[GameplayRandom.Range(0, residents.Count)];
+                _state.target = target.GetComponent<CardIdentity>().UniqueId;
+                _state.damage = Enemy(_state.attacker).AttackPower;
             }
+            else
+            {
+                _state.target = FindLowestHealthEnemy(enemies).SaveId;
+                _state.damage = Resident(_state.attacker).AttackPower;
+            }
+            _state.hit = GameplayRandom.Value <= (_state.enemyTurn ? EnemyHitChance : ResidentHitChance);
+            _state.stage = 1; _state.remaining = attackMoveDuration;
+            CaptureAttackOrigins();
+            GameSaveController.RequestSave();
+            return;
         }
-
-        EndBattle(enemies);
+        _state.remaining = Mathf.Max(0, _state.remaining - Time.deltaTime);
+        var actor = Actor(_state.attacker);
+        if (actor != null && _state.stage == 1)
+            actor.position = Vector3.Lerp(_attackerOrigin, _targetOrigin, 0.65f * (1 - _state.remaining / attackMoveDuration));
+        if (_state.stage == 2)
+        {
+            float progress = 1 - _state.remaining / attackMoveDuration;
+            if (actor != null) actor.position = Vector3.Lerp(Vector3.Lerp(_attackerOrigin, _targetOrigin, 0.65f), _attackerOrigin, progress);
+            var target = Actor(_state.target);
+            if (_state.hit && target != null)
+                target.position = _targetOrigin + (_targetOrigin - _attackerOrigin).normalized * knockbackDistance * (1 - progress);
+        }
+        if (_state.remaining > 0) return;
+        if (_state.stage == 1)
+        {
+            // Commit the damage and stage together, before another snapshot can be taken.
+            _state.stage = 2; _state.remaining = attackMoveDuration;
+            if (_state.hit)
+            {
+                var target = Actor(_state.target);
+                if (_state.enemyTurn) Resident(_state.target)?.TakeDamage(_state.damage);
+                else Enemy(_state.target)?.TakeDamage(_state.damage);
+                if (target != null) ShowDamagePopup(target, _state.damage);
+            }
+            RemoveDeadEnemies(enemies); RemoveDeadResidents(residents);
+            GameSaveController.RequestSave();
+        }
+        else if (_state.stage == 2)
+        {
+            if (actor != null) actor.position = _attackerOrigin;
+            _state.stage = 3; _state.remaining = turnDelay;
+        }
+        else
+        {
+            _state.index++; _state.stage = 0;
+        }
     }
 
     private void ArrangeForBattle(
@@ -153,39 +223,6 @@ public class TurnBattleManager : MonoBehaviour
             if (residents[i] != null && !residents[i].IsDead)
                 residents[i].ResetArmorForBattle();
         }
-    }
-
-    private IEnumerator Attack(
-        Transform attacker,
-        Transform defender,
-        int damage,
-        float hitChance,
-        System.Action<int> applyDamage)
-    {
-        Vector3 attackerStart = attacker.position;
-        Vector3 defenderStart = defender.position;
-        Vector3 direction = (defenderStart - attackerStart).normalized;
-        Vector3 attackPoint = defenderStart - direction * 0.45f;
-
-        yield return MoveTransform(attacker, attackerStart, attackPoint, attackMoveDuration);
-
-        if (Random.value <= hitChance)
-        {
-            applyDamage(damage);
-            ShowDamagePopup(defender, damage);
-            yield return MoveTransform(
-                defender,
-                defenderStart,
-                defenderStart + direction * knockbackDistance,
-                attackMoveDuration * 0.5f);
-            yield return MoveTransform(
-                defender,
-                defender.position,
-                defenderStart,
-                attackMoveDuration * 0.5f);
-        }
-
-        yield return MoveTransform(attacker, attacker.position, attackerStart, attackMoveDuration);
     }
 
     private void ShowDamagePopup(Transform defender, int damage)
@@ -336,7 +373,7 @@ public class TurnBattleManager : MonoBehaviour
             }
         }
 
-        return result;
+        return result.OrderBy(r => r.GetComponent<CardIdentity>().UniqueId).ToList();
     }
 
     private static List<EnemyCombatStats> GetLivingEnemies()
@@ -353,7 +390,7 @@ public class TurnBattleManager : MonoBehaviour
             }
         }
 
-        return result;
+        return result.OrderBy(e => e.SaveId).ToList();
     }
 
     private void RemoveDeadEnemies(List<EnemyCombatStats> enemies)
@@ -389,6 +426,7 @@ public class TurnBattleManager : MonoBehaviour
 
     private void EndBattle(List<EnemyCombatStats> enemies)
     {
+        if (!IsBattleRunning) return;
         SetResidentDragging(GetLivingResidents(), true);
 
         for (int i = 0; i < enemies.Count; i++)
@@ -401,9 +439,15 @@ public class TurnBattleManager : MonoBehaviour
         }
 
         IsBattleRunning = false;
+        _state.running = false;
 
         if (GameManager.Instance != null)
             GameManager.Instance.RecalculateTotals();
+        int residentsAlive = GetLivingResidents().Count;
+        int enemiesAlive = GetLivingEnemies().Count;
+        GameplayEvents.RaiseBattleFinished(new BattleResult(
+            !GameplayAccess.IsGameOver && residentsAlive > 0 && enemiesAlive == 0,
+            residentsAlive, enemiesAlive));
     }
 
     private static void SetResidentDragging(

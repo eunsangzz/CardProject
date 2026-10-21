@@ -32,4 +32,5 @@ public class CardFactory : MonoBehaviour
         Debug.LogError($"[CardFactory] No prefab mapped for id={id}");
         return null;
     }
+    public bool HasPrefab(CardId id) => _map != null && _map.ContainsKey((int)id);
 }

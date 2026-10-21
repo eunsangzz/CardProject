@@ -23,15 +23,9 @@ public class CardManager : MonoBehaviour
     public GameObject playerPre;
     public GameObject SellUI;
 
-    public GameObject tutoSell;
-    public GameObject tutoBuy;
-    public GameObject tutoUi;
-    public GameObject tutoBtnUi;
 
     public GameObject workerError;
 
-    private bool tutobuy;
-    private bool tutosell;
 
     public GameObject wokerError;
 
@@ -84,14 +78,12 @@ public class CardManager : MonoBehaviour
 
     private void Start()
     {
-        tutobuy = false;
-        tutosell = false;
 
         var gd = DataController.instance.gameData;
         gd.EnsureRuntimeDefaults(); //card null방지
 
   
-        if (spawner != null)
+        if (spawner != null && !GameSaveController.IsRestoring)
         {
             var go = spawner.Spawn((int)CardId.Player);
             if (go != null) 
@@ -155,88 +147,29 @@ public class CardManager : MonoBehaviour
     }
 
 
-    public void CardBuy()//카드 살때
+    public void CardBuy() => TryBuyCard();
+
+    public bool TryBuyCard()
     {
+        if (!GameplayAccess.CanStartDayAction) return false;
+        int version = GameplayEvents.SessionVersion;
         var gd = DataController.instance.gameData;
-
-        if (gd.tuto && !tutobuy) //튜토리얼
-        {
-            Time.timeScale = 0;
-            tutoUi.SetActive(true);
-            tutoBtnUi.SetActive(true);
-            tutoBuy.SetActive(true);
-            tutobuy = true;
-        }
-
-        if (gd.storeUpgrade == 0 && gd.gold >= 3 && Time.timeScale != 0)//업그레이드 없음
-        {
-            if (gd.PlayerCount == 1 && gd.QusetNum > 2) //필드 내 플레이어가 1명일때
-            {
-                int rand1 = Random.Range(0, 10);
-                if (rand1 > 7) // 랜덤값이 7초과면 플레이어 카드 생성
-                {
-                    SpawnPlayer();
-                    gd.AddPlayer(1);
-                    gd.AddWorker(1);
-                }
-                else // 랜덤값이 7이하일때 
-                {
-                    int rand = Random.Range(0, 5);
-                    CreateCard(isBasic: true, index: rand);
-                    gd.addCardCount(rand);
-                    gd.AddGold(-3);
-                }
-            }
-
-            else if (gd.QusetNum != 1 && gd.QusetNum > 2) //필드내 플레이어가 2명이상 일때
-            {
-                int rand = Random.Range(0, 8); //랜덤값으로 카드 생성
-                if (rand > 6) //음식 생성
-                {
-                    int rand2 = 4;
-                    CreateCard(isBasic: true, index: rand2);
-                    gd.addCardCount(rand2);
-                    gd.AddGold(-3);
-                }
-                else
-                {
-                    int rand3 = Random.Range(0, 4);
-                    CreateCard(isBasic: true, index: rand3);
-                    gd.addCardCount(rand3);
-                    gd.AddGold(-3);
-                };
-            }
-
-            if (gd.QusetNum == 2)
-            {
-                gd.Add(GameData.CardType.BananaTree, 1);
-                gd.AddGold(-3);
-                CreateCard(isBasic: true, index: 4);
-            }
-
-            if (gd.QusetNum == 0)
-            {
-                gd.AddQuest(1);
-                gd.AddGold(-3);
-                gd.Add(GameData.CardType.Wood, 1);
-                CreateCard(isBasic: true, index: 0);
-            }
-        }
-        if (gd.storeUpgrade == 1 && gd.gold >= 3 && gd.QusetNum != 0)//업그레이드 없음
-        {
-            int rand = Random.Range(2, 10);
-            if (rand == 6) rand = 4;
-            if (rand == 7) rand = 5;
-
-            CreateCard(isBasic: true, index: rand);
-            gd.addCardCount(rand);
-            gd.AddGold(-3);
-        }
-
+        if (gd.gold < CardPurchasePolicy.Price) return false;
+        CardId id = CardPurchasePolicy.Select(gd);
+        IGuidedPurchasePolicy policy = CardPurchasePolicy.Guidance;
+        if (!ForceSpawnCard(id)) return false;
+        if (version != GameplayEvents.SessionVersion) return false;
+        int before = gd.gold;
+        gd.AddGold(-CardPurchasePolicy.Price);
+        if (version != GameplayEvents.SessionVersion) return false;
+        policy?.Commit(id);
+        GameplayEvents.RaisePurchased(new TradeResult(id, gd.gold - before));
+        return true;
     }
 
     public void Cheat()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         var gd = DataController.instance.gameData;
         gd.EnsureRuntimeDefaults();
 
@@ -253,58 +186,50 @@ public class CardManager : MonoBehaviour
         gd.Add(GameData.CardType.GoldIngot, 1);
     }
 
-    public void SellActive()
-    {
-        var gd = DataController.instance.gameData;
+    public void SellActive() => DayNightManager.Instance?.TryToggleManualSale();
 
-        if (gd.tuto && !tutosell)
-        {
-            Time.timeScale = 0;
-            tutoUi.SetActive(true);
-            tutoBtnUi.SetActive(true);
-            tutoSell.SetActive(true);
-            tutosell = true;
-        }
-
-        if (Time.timeScale == 0) return;
-
-        gd.Sell = !gd.Sell;
-    }
-
-    public void endDaySellCard()
-    {
-        var gd = DataController.instance.gameData;
-        if (gd.endDay == true) gd.Sell = true;
-    }
+    // Kept for old UnityEvent bindings; forced sale is controlled by GamePhase.
+    public void endDaySellCard() { }
 
     private void HandleSellClick()
     {
-        var gd = DataController.instance.gameData;
-        if (!gd.Sell) return;
-        if (!Input.GetMouseButtonDown(0)) return;
-
+        if (!GameplayAccess.CanInteract || DayNightManager.Instance == null ||
+            !DayNightManager.Instance.IsSelling || !Input.GetMouseButtonDown(0)) return;
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+        if (Camera.main == null) return;
         Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
-        if (!Physics.Raycast(ray, out RaycastHit hit)) return;
+        if (Physics.Raycast(ray, out RaycastHit hit)) TrySellCard(hit.collider.gameObject);
+    }
 
-        var cardObj = hit.collider.gameObject;
-        if (CardWorkService.IsLocked(cardObj)) return;
-
-        if (!cardObj.TryGetComponent<CardIdentity>(out var ident)) return;
-
-        if (!_sellMapById.TryGetValue(ident.cardId, out var sellInfo)) return;
-
-        gd.Card.Remove(cardObj);
-        spawner.Despawn(cardObj);
-
-        gd.stdCardCount(sellInfo.removeIndex);
-        gd.AddGold(sellInfo.gold);
-
+    public bool TrySellCard(GameObject card)
+    {
+        if (!GameplayAccess.CanInteract || DayNightManager.Instance == null ||
+            !DayNightManager.Instance.IsSelling || card == null || CardWorkService.IsLocked(card))
+            return false;
+        if (!card.TryGetComponent<CardIdentity>(out var identity) ||
+            !_sellMapById.TryGetValue(identity.cardId, out var info)) return false;
+        var gd = DataController.instance.gameData;
+        CardId id = identity.cardId;
+        int version = GameplayEvents.SessionVersion;
+        if (!RemoveSpecificCard(card, info.removeIndex)) return false;
+        if (version != GameplayEvents.SessionVersion) return false;
+        int before = gd.gold;
+        gd.AddGold(info.gold);
+        if (version != GameplayEvents.SessionVersion) return false;
         RecalcSafe();
-        
+        if (version != GameplayEvents.SessionVersion) return false;
+        GameplayEvents.RaiseSold(new TradeResult(id, gd.gold - before));
+        return true;
     }
 
     public void CardSkill()
     {
+        if (!GameTimeController.CanStartWork)
+        {
+            wokerError?.SetActive(true);
+            return;
+        }
+
         var gd = DataController.instance.gameData;
 
         string Btn = EventSystem.current.currentSelectedGameObject.name;
@@ -316,6 +241,9 @@ public class CardManager : MonoBehaviour
 
     public bool TryStartCommandFromStack(IList<GameObject> stackCards)
     {
+        if (!GameTimeController.CanStartWork)
+            return false;
+
         if (stackCards == null || stackCards.Count == 0)
             return false;
 
@@ -390,13 +318,7 @@ public class CardManager : MonoBehaviour
 
                 gd.Skill = false;
                 gd.AddWorker(-command.WorkerCost);
-                routine = StartCoroutine(RunStackCommand(
-                    command,
-                    target,
-                    residents,
-                    materialCards,
-                    materialIndexes,
-                    handle));
+                WorkExecution.Instance.BeginCommand(command, handle, target, materialCards);
 
                 return true;
             }
@@ -417,6 +339,7 @@ public class CardManager : MonoBehaviour
 
     private IEnumerator RunCommand(ICardCommand cmd)
     {
+        int version = GameplayEvents.SessionVersion;
         var gd = DataController.instance.gameData;
         GameObject target = _selectedCard;
 
@@ -466,53 +389,8 @@ public class CardManager : MonoBehaviour
         gd.Skill = false;
 
         gd.AddWorker(-cmd.WorkerCost);
-        yield return StartCoroutine(cmd.Execute(this, gd));
-
-        for (int i = 0; i < materialCards.Count; i++)
-            RemoveSpecificCard(materialCards[i], materialIndexes[i]);
-
-        if (cmd.ConsumeTarget &&
-            TryGetCardIndex(target, out int targetIndex))
-        {
-            RemoveSpecificCard(target, targetIndex);
-        }
-
-        gd.AddWorker(cmd.WorkerCost);
-        CardWorkService.EndResidentWork(workHandle);
-
-        RecalcSafe();
-    }
-
-    private IEnumerator RunStackCommand(
-        ICardCommand command,
-        GameObject target,
-        List<GameObject> residents,
-        List<GameObject> materialCards,
-        List<int> materialIndexes,
-        CardWorkService.WorkHandle workHandle)
-    {
-        var gd = DataController.instance.gameData;
-
-        yield return StartCoroutine(command.Execute(this, gd));
-
-        if (workHandle != null && workHandle.IsCanceled)
-            yield break;
-
-        ApplyResidentUpgrade(command, residents);
-
-        for (int i = 0; i < materialCards.Count; i++)
-            RemoveSpecificCard(materialCards[i], materialIndexes[i]);
-
-        if (command.ConsumeTarget &&
-            TryGetCardIndex(target, out int targetIndex))
-        {
-            RemoveSpecificCard(target, targetIndex);
-        }
-
-        gd.AddWorker(command.WorkerCost);
-        CardWorkService.EndResidentWork(workHandle);
-
-        RecalcSafe();
+        WorkExecution.Instance.BeginCommand(cmd, workHandle, target, materialCards);
+        yield break;
     }
 
     private bool TryReserveCommandMaterials(
@@ -596,10 +474,12 @@ public class CardManager : MonoBehaviour
 
     public void StoreUpgrade()
     {
+        if (!GameplayAccess.CanStartDayAction) return;
         var gd = DataController.instance.gameData;
 
         if (gd.storeUpgrade == 0 && gd.gold >= 30) gd.storeUpgrade += 1;
         if (gd.storeUpgrade == 1 && gd.gold >= 60) gd.storeUpgrade += 1;
+        GameSaveController.RequestSave();
     }
 
 
@@ -973,6 +853,7 @@ public class CardManager : MonoBehaviour
 
     public bool ForceSpawnCard(CardId id)
     {
+        if (!GameplayAccess.CanInteract) return false;
         var gd = DataController.instance.gameData;
         gd.EnsureRuntimeDefaults();
 
