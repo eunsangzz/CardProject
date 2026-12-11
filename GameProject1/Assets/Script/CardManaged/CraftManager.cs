@@ -484,6 +484,7 @@ public class CraftManager : MonoBehaviour
         text.raycastTarget = false;
         text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
+        PixelUITheme.Current.Style(panel.GetComponent<Button>());
         panel.SetActive(false);
         return panel;
     }
@@ -615,7 +616,7 @@ public class CraftManager : MonoBehaviour
                 if (available.Count < 2) { SetActiveIfExists(ErrorUi, true); return; }
                 materials.AddRange(available);
             }
-            if (!_cardManager.ForceSpawnCard(CardId.Kitchen)) return;
+            if (!_cardManager.TrySpawnInventoryCard(CardId.Kitchen)) return;
             foreach (var material in materials)
                 if (_cardManager.TryGetCardIndexForCard(material, out int index)) _cardManager.RemoveSpecificCard(material, index);
             RecalcSafe();

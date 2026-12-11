@@ -35,6 +35,12 @@ public sealed class GameSaveStore
     }
     public bool TryRead(out GameSaveData data, out string message)
     {
+        if (!TryReadSnapshot(out data, out message)) return false;
+        if (data.defeated) { message = "종료된 게임입니다. 새 게임을 시작하세요."; return false; }
+        return true;
+    }
+    public bool TryReadSnapshot(out GameSaveData data, out string message)
+    {
         data = null; message = "";
         if (!Exists) { message = "저장된 진행이 없습니다."; return false; }
         try { data = ReadFile(Path); }
@@ -50,7 +56,6 @@ public sealed class GameSaveStore
                 data.defeated = true;
         }
         catch (Exception e) { data = null; message = "패배 기록을 확인할 수 없습니다: " + e.Message; return false; }
-        if (data.defeated) { message = "종료된 게임입니다. 새 게임을 시작하세요."; return false; }
         return true;
     }
     private static GameSaveData ReadFile(string path)
@@ -75,7 +80,7 @@ public sealed class GameSaveStore
     public static void Validate(GameSaveData data)
     {
         if (data == null) throw new InvalidDataException("빈 저장 데이터");
-        if (data.version != 1) throw new NotSupportedException("지원하지 않는 저장 버전입니다. 원본을 보존합니다.");
+        if (data.version != 1 && data.version != 2) throw new NotSupportedException("지원하지 않는 저장 버전입니다. 원본을 보존합니다.");
         if (string.IsNullOrEmpty(data.runId) || data.economy == null || data.day == null || data.battle == null ||
             data.cards == null || data.enemies == null || data.stacks == null || data.works == null ||
             data.economy.gold < 0 || data.economy.Day < 0 || !Finite(data.day.remaining) || data.day.remaining < 0 ||
@@ -84,6 +89,11 @@ public sealed class GameSaveStore
             double.IsNaN(data.elapsedSeconds) || double.IsInfinity(data.elapsedSeconds) || data.elapsedSeconds < 0 ||
             !new[] { 1f, 2f, 5f }.Contains(data.speed) || !Enum.IsDefined(typeof(GamePhase), data.day.phase))
             throw new InvalidDataException("게임 상태 검사 실패");
+        if (data.version == 2 && (string.IsNullOrEmpty(data.campaignId) || data.ending == null ||
+            !Enum.IsDefined(typeof(FinalBattlePhase), data.ending.phase) || data.ending.enemiesDefeated < 0 ||
+            data.ending.clearDay < 0 || data.ending.clearResidents < 0 || data.ending.clearKills < 0 ||
+            data.economy.warehouseBonus < 0 || data.economy.warehouseBonus > 45 || data.economy.warehouseBonus % 15 != 0))
+            throw new InvalidDataException("최종전 진행 상태 검사 실패");
         var ids = new HashSet<string>();
         foreach (var card in data.cards)
         {
@@ -114,6 +124,14 @@ public sealed class GameSaveStore
                 work.outputs.Any(c => !Enum.IsDefined(typeof(CardId), c)))
                 throw new InvalidDataException("작업 검사 실패");
             WorkExecution.ValidateDefinition(work);
+            var expansion = EndingCatalog.Find(work.action);
+            if (expansion != null) {
+                var actual = work.materials.Select(id => data.cards.FirstOrDefault(c => c.id == id)).ToArray();
+                if (actual.Any(c => c == null) || actual.Length != expansion.Materials.Values.Sum() ||
+                    expansion.Materials.Any(p => actual.Count(c => c.kind == p.Key) != p.Value) ||
+                    (expansion.Station.HasValue && !data.cards.Any(c => c.id == work.target && c.kind == expansion.Station.Value)))
+                    throw new InvalidDataException("제작 재료 또는 작업장 검사 실패");
+            }
             foreach (string id in work.residents.Concat(work.materials).Concat(string.IsNullOrEmpty(work.target) ? Array.Empty<string>() : new[] { work.target }))
                 if (!ids.Contains(id) || !reserved.Add(id)) throw new InvalidDataException("작업 참여 카드 검사 실패");
             foreach (string id in work.residents)
@@ -121,7 +139,7 @@ public sealed class GameSaveStore
         }
         foreach (var enemy in data.enemies)
             if (enemy == null || string.IsNullOrEmpty(enemy.id) || !ids.Add(enemy.id) || string.IsNullOrEmpty(enemy.kind) ||
-                enemy.maximumHealth < 1 || enemy.health < 0 || enemy.health > enemy.maximumHealth || enemy.attack < 0)
+                enemy.attacksMade < 0 || enemy.maximumHealth < 1 || enemy.health < 0 || enemy.health > enemy.maximumHealth || enemy.attack < 0)
                 throw new InvalidDataException("적 검사 실패");
         if (data.day.step < 0 || data.day.step > 10 || data.day.consumed < 0 || data.day.deaths < 0 ||
             data.day.residents < data.day.consumed + data.day.deaths) throw new InvalidDataException("정산 검사 실패");

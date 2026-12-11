@@ -7,7 +7,9 @@ public sealed class MoveCardCommand : ICommand
     private readonly List<Vector3> fromPositions;
     private readonly List<Vector3> toPositions;
 
+#if UNITY_EDITOR
     public string DebugName => "MoveCard";
+#endif
 
     public MoveCardCommand(Transform cardTransform, Vector3 fromPos, Vector3 toPos)
         : this(

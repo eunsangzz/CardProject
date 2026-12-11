@@ -16,8 +16,7 @@ public static class ArmorySetupEditor
 
     private static readonly string[] ScenePaths =
     {
-        "Assets/Scenes/Tuto.unity",
-        "Assets/Scenes/SampleScene.unity"
+        "Assets/Scenes/Tuto.unity"
     };
 
     static ArmorySetupEditor()
@@ -114,7 +113,10 @@ public static class ArmorySetupEditor
             }
 
             if (changed)
+            {
+                EndingAssetsBuilder.ApplyCard(prefabRoot, CardId.Armory);
                 PrefabUtility.SaveAsPrefabAsset(prefabRoot, ArmoryPrefabPath);
+            }
         }
         finally
         {

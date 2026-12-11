@@ -8,6 +8,15 @@ public sealed class WorkExecution : MonoBehaviour
 {
     public static void ValidateDefinition(SavedWork state)
     {
+        var expansion = EndingCatalog.Find(state.action);
+        if (expansion != null) {
+            if (!expansion.Outputs.SequenceEqual(state.outputs) || state.duration != expansion.Duration ||
+                !Mathf.Approximately(state.interval, expansion.Duration / expansion.Quantity) || state.residents.Count != 1 ||
+                state.armor != ArmorType.None || state.consumeTarget ||
+                expansion.Station.HasValue == string.IsNullOrEmpty(state.target))
+                throw new System.IO.InvalidDataException("확장 제작 정의가 변경되었습니다.");
+            return;
+        }
         ICardCommand[] commands = { new TreeToWoodCommand(), new RockToStoneCommand(), new BananaTreeToBananaCommand(),
             new StrawberryTreeToStrawberryCommand(), new WoodToBranchCommand(), new ForgeGoldCommand(), new ForgeIronCommand(),
             new HouseSpawnPlayerCommand(), new MineToBrickCommand(), new TimberToPanelCommand(), new WoodArmorCommand(), new IronArmorCommand() };
@@ -82,6 +91,15 @@ public sealed class WorkExecution : MonoBehaviour
         state.outputs.Add(output);
         Add(state, handle);
     }
+    public void BeginExpansion(EndingRecipe recipe, CardWorkService.WorkHandle handle, GameObject station, List<GameObject> materials)
+    {
+        var state = BaseState(handle, materials, recipe.Duration);
+        state.action = "Expansion:" + recipe.Key;
+        state.target = station != null ? station.GetComponent<CardIdentity>().UniqueId : null;
+        state.outputs.AddRange(recipe.Outputs);
+        state.interval = recipe.Duration / recipe.Quantity; state.remaining = state.interval;
+        Add(state, handle);
+    }
     private static SavedWork BaseState(CardWorkService.WorkHandle handle, List<GameObject> materials, float duration) => new SavedWork
     {
         id = Guid.NewGuid().ToString("N"), duration = duration, remaining = duration, interval = duration,
@@ -117,7 +135,7 @@ public sealed class WorkExecution : MonoBehaviour
     private void Update()
     {
         RemoveInvalidJobs();
-        if (GameTimeController.IsSimulationPaused || GameplayAccess.IsGameOver || GameSaveController.IsRestoring) return;
+        if (GameTimeController.IsSimulationPaused || GameplayAccess.IsGameOver || GameSaveController.IsRestoring || FinalBattleController.FreezesVillage) return;
         var manager = FindObjectOfType<CardManager>();
         if (manager == null) return;
         foreach (var job in _jobs.ToArray())
@@ -137,18 +155,20 @@ public sealed class WorkExecution : MonoBehaviour
             if (s.remaining > 0) continue;
             if (s.produced < s.outputs.Count)
             {
-                if (!manager.ForceSpawnCard(s.outputs[s.produced])) continue;
+                if (!manager.TrySpawnInventoryCard(s.outputs[s.produced])) continue;
                 s.produced++;
+                if (EndingCatalog.Find(s.action) != null) { s.canCancel = false; job.Handle.CanCancel = false; }
                 GameSaveController.RequestSave();
                 if (s.produced < s.outputs.Count) { s.remaining = s.interval; continue; }
             }
-            if (s.armor != ArmorType.None)
-                job.Handle.Residents[0].GetComponent<ResidentCombatStats>()?.EquipArmor(s.armor);
+            if (s.armor != ArmorType.None &&
+                !EndingInventory.TryWearCraftedArmor(job.Handle.Residents[0].GetComponent<ResidentCombatStats>(), s.armor))
+                continue;
             foreach (var card in job.Handle.Participants.ToArray())
             {
                 string id = card.GetComponent<CardIdentity>().UniqueId;
-                if ((s.materials.Contains(id) || (s.consumeTarget && s.target == id)) && manager.TryGetCardIndexForCard(card, out int index))
-                    manager.RemoveSpecificCard(card, index);
+                if (s.materials.Contains(id) || (s.consumeTarget && s.target == id))
+                    EndingInventory.Remove(card);
             }
             _jobs.Remove(job);
             CardWorkService.EndResidentWork(job.Handle, false);

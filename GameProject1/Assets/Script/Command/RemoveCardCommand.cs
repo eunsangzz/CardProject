@@ -9,7 +9,9 @@ public sealed class RemoveCardCommand : ICommand
     private readonly Transform prevParents;
     private readonly bool prevActive;
 
+#if UNITY_EDITOR
     public string DebugName => "RemoveCard";
+#endif
 
     public RemoveCardCommand(GameObject cardObj)
     {

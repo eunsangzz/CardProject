@@ -73,6 +73,9 @@ public class CardManager : MonoBehaviour
             { CardId.Armory, (21,20) },
         };
 
+        foreach (CardId id in System.Enum.GetValues(typeof(CardId)))
+            if (EndingCatalog.SalePrice(id) >= 0 && !_sellMapById.ContainsKey(id))
+                _sellMapById[id] = (-1, EndingCatalog.SalePrice(id));
         if (spawner == null) spawner = FindObjectOfType<CardSpawner>();
     }
 
@@ -157,7 +160,7 @@ public class CardManager : MonoBehaviour
         if (gd.gold < CardPurchasePolicy.Price) return false;
         CardId id = CardPurchasePolicy.Select(gd);
         IGuidedPurchasePolicy policy = CardPurchasePolicy.Guidance;
-        if (!ForceSpawnCard(id)) return false;
+        if (!TrySpawnInventoryCard(id)) return false;
         if (version != GameplayEvents.SessionVersion) return false;
         int before = gd.gold;
         gd.AddGold(-CardPurchasePolicy.Price);
@@ -167,24 +170,16 @@ public class CardManager : MonoBehaviour
         return true;
     }
 
+#if UNITY_EDITOR
     public void Cheat()
     {
         if (!GameplayAccess.CanStartDayAction) return;
-        var gd = DataController.instance.gameData;
-        gd.EnsureRuntimeDefaults();
-
-        Vector3 pos = GetRandomSpawnPos();
-
-        var go = spawner.Spawn((int)CardId.GoldIngot);
-        if (go != null)
-        {
-            go.transform.SetPositionAndRotation(pos, Quaternion.identity);
-            go.name = CardId.GoldIngot.ToString();
-            gd.Card.Add(go);
-        }
-
-        gd.Add(GameData.CardType.GoldIngot, 1);
+        TrySpawnInventoryCard(CardId.GoldIngot);
     }
+
+    public bool ForceSpawnCard(CardId id) => TrySpawnInventoryCard(id);
+    public GameObject GetSelectedCard() => _selectedCard;
+#endif
 
     public void SellActive() => DayNightManager.Instance?.TryToggleManualSale();
 
@@ -193,7 +188,7 @@ public class CardManager : MonoBehaviour
 
     private void HandleSellClick()
     {
-        if (!GameplayAccess.CanInteract || DayNightManager.Instance == null ||
+        if (!GameplayAccess.CanInteract || FinalBattleController.FreezesVillage || DayNightManager.Instance == null ||
             !DayNightManager.Instance.IsSelling || !Input.GetMouseButtonDown(0)) return;
         if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
         if (Camera.main == null) return;
@@ -203,7 +198,7 @@ public class CardManager : MonoBehaviour
 
     public bool TrySellCard(GameObject card)
     {
-        if (!GameplayAccess.CanInteract || DayNightManager.Instance == null ||
+        if (!GameplayAccess.CanInteract || FinalBattleController.FreezesVillage || DayNightManager.Instance == null ||
             !DayNightManager.Instance.IsSelling || card == null || CardWorkService.IsLocked(card))
             return false;
         if (!card.TryGetComponent<CardIdentity>(out var identity) ||
@@ -211,7 +206,7 @@ public class CardManager : MonoBehaviour
         var gd = DataController.instance.gameData;
         CardId id = identity.cardId;
         int version = GameplayEvents.SessionVersion;
-        if (!RemoveSpecificCard(card, info.removeIndex)) return false;
+        if (!(info.removeIndex < 0 ? EndingInventory.Remove(card) : RemoveSpecificCard(card, info.removeIndex))) return false;
         if (version != GameplayEvents.SessionVersion) return false;
         int before = gd.gold;
         gd.AddGold(info.gold);
@@ -330,11 +325,6 @@ public class CardManager : MonoBehaviour
     public void SetSelectedCard(GameObject card)
     {
         _selectedCard = card;
-    }
-
-    public GameObject GetSelectedCard()
-    {
-        return _selectedCard;
     }
 
     private IEnumerator RunCommand(ICardCommand cmd)
@@ -472,16 +462,7 @@ public class CardManager : MonoBehaviour
         wokerError.SetActive(false);
     }
 
-    public void StoreUpgrade()
-    {
-        if (!GameplayAccess.CanStartDayAction) return;
-        var gd = DataController.instance.gameData;
-
-        if (gd.storeUpgrade == 0 && gd.gold >= 30) gd.storeUpgrade += 1;
-        if (gd.storeUpgrade == 1 && gd.gold >= 60) gd.storeUpgrade += 1;
-        GameSaveController.RequestSave();
-    }
-
+    public void StoreUpgrade() => EndingInventory.TryUpgradeShop();
 
     private void CreateCard(bool isBasic, int index)
     {
@@ -851,7 +832,7 @@ public class CardManager : MonoBehaviour
     public void CreateBasicCard(int index) => CreateCard(true, index);
     public void CreateIntermediateCard(int index) => CreateCard(false, index);
 
-    public bool ForceSpawnCard(CardId id)
+    internal bool TrySpawnInventoryCard(CardId id)
     {
         if (!GameplayAccess.CanInteract) return false;
         var gd = DataController.instance.gameData;
@@ -870,12 +851,12 @@ public class CardManager : MonoBehaviour
         go.transform.SetPositionAndRotation(GetRandomSpawnPos(), Quaternion.identity);
         go.name = id.ToString();
         gd.Card.Add(go);
-        AddGameDataCountForForcedCard(gd, id);
+        AddInventoryCount(gd, id);
         RecalcSafe();
         return true;
     }
 
-    private static void AddGameDataCountForForcedCard(GameData gd, CardId id)
+    private static void AddInventoryCount(GameData gd, CardId id)
     {
         switch (id)
         {

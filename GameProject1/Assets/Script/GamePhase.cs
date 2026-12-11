@@ -17,5 +17,5 @@ public static class GameplayAccess
         (GameManager.Instance == null || !GameManager.Instance.IsResetting);
     public static bool IsDaytime => DayNightManager.Instance == null ||
         DayNightManager.Instance.Phase == GamePhase.Daytime;
-    public static bool CanStartDayAction => CanInteract && IsDaytime;
+    public static bool CanStartDayAction => CanInteract && IsDaytime && !FinalBattleController.FreezesVillage;
 }

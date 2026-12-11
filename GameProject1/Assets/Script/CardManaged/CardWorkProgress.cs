@@ -97,7 +97,9 @@ public sealed class CardWorkProgress : MonoBehaviour
         _slider.fillRect = fill.GetComponent<RectTransform>();
         _slider.targetGraphic = fill.GetComponent<Image>();
         _slider.direction = Slider.Direction.LeftToRight;
+        _slider.transition = Selectable.Transition.None;
         _slider.interactable = false;
+        PixelUITheme.Current.Progress(background.GetComponent<Image>(), fill.GetComponent<Image>());
     }
 
     private static GameObject CreateImage(

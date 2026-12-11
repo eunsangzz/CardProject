@@ -32,21 +32,29 @@ public static class StartSceneBuilder
         var scaler = root.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1600, 900); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         var controller = root.GetComponent<StartMenuController>();
-        var board = Panel(root.transform, "Menu Board", 0, 0, 1480, 800, new Color(.07f, .115f, .12f));
+        var grass = Panel(root.transform, "Grass Background", 0, 0, 0, 0, Color.white);
+        grass.anchorMin = Vector2.zero; grass.anchorMax = Vector2.one;
+        grass.offsetMin = grass.offsetMax = Vector2.zero;
+        var grassImage = grass.GetComponent<Image>();
+        grassImage.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GUIDToAssetPath("9a7b46632dbf94639a959eab1b6d275c"));
+        grassImage.raycastTarget = false;
+        var board = Panel(root.transform, "Menu Board", 0, 0, 1480, 800, new Color(.07f, .115f, .12f, .88f));
         board.anchorMin = board.anchorMax = board.pivot = new Vector2(.5f, .5f); board.anchoredPosition = Vector2.zero;
+        PixelUITheme.Current.Frame(board, .65f, .86f);
         Panel(board, "Gold Accent", 60, 60, 40, 4, Gold);
         Label(board, "Eyebrow", "CARD / SURVIVAL", 16, 116, 50, 450, 35, Gold);
         Label(board, "Title", "카드로 만드는\n우리의 하루", 54, 60, 115, 630, 154, Ink);
         Label(board, "Subtitle", "모으고, 만들고, 함께 살아남으세요.\n다음 하루가 당신을 기다립니다.", 21, 64, 290, 550, 72, Muted);
         var resume = Action(board, "Continue", "이어하기", 64, 410, 510, 64, controller.ContinueGame, true);
         Action(board, "New Game", "처음부터 하기", 64, 492, 510, 64, controller.NewGame);
-        Action(board, "Guided Game", "안내와 함께 새 게임", 64, 574, 510, 58, controller.GuidedNewGame);
+        Action(board, "Guided Game", "튜토리얼부터", 64, 574, 510, 58, controller.GuidedNewGame);
         Action(board, "Quit", "게임 종료", 64, 650, 245, 50, controller.Quit);
         Label(board, "Footer", "첫 플레이는 안내와 함께 시작합니다.", 16, 64, 726, 550, 30, Muted);
         var slot = Panel(board, "Saved Journey", 710, 60, 710, 690, new Color(.105f, .155f, .16f));
+        PixelUITheme.Current.Frame(slot, .75f);
         Label(slot, "Slot Label", "저장된 여정  /  01", 18, 38, 32, 630, 32, Gold);
         var status = Label(slot, "Save Status", "저장된 진행 확인", 32, 38, 90, 630, 55, Ink);
-        Panel(slot, "Divider", 38, 160, 634, 1, new Color(.23f, .30f, .29f));
+        PixelUITheme.Current.Divider(Panel(slot, "Divider", 38, 160, 634, 7, Color.white).GetComponent<Image>());
         var summary = Label(slot, "Save Summary", "시작하면 저장된 여정을 확인합니다.", 21, 38, 195, 634, 354, Ink);
         summary.lineSpacing = 8;
         Action(slot, "Save Details", "저장 파일 확인", 38, 570, 390, 58, controller.ShowSaveDetails);
@@ -59,6 +67,8 @@ public static class StartSceneBuilder
         paper.anchorMin = paper.anchorMax = paper.pivot = Vector2.one * .5f; paper.anchoredPosition = Vector2.zero;
         Label(paper, "Details Title", "저장 파일 확인", 32, 36, 28, 688, 56, Ink);
         var viewport = Panel(paper, "Card List", 36, 110, 688, 500, new Color(.07f, .115f, .12f));
+        PixelUITheme.Current.Frame(paper, .75f);
+        PixelUITheme.Current.Inset(viewport);
         viewport.gameObject.AddComponent<RectMask2D>();
         var scroll = viewport.gameObject.AddComponent<ScrollRect>();
         var cardText = Label(viewport, "Saved Cards", "저장된 카드가 여기에 표시됩니다.", 21, 16, 0, 650, 500, Ink);
@@ -103,11 +113,10 @@ public static class StartSceneBuilder
     {
         var rect = Panel(parent, name, x, y, width, height, primary ? Gold : new Color(.17f, .23f, .23f));
         var button = rect.gameObject.AddComponent<Button>(); button.targetGraphic = rect.GetComponent<Image>();
-        var colors = button.colors; colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
-        colors.pressedColor = new Color(.75f, .75f, .75f); colors.disabledColor = new Color(.45f, .45f, .45f, .5f); button.colors = colors;
         UnityEventTools.AddPersistentListener(button.onClick, action);
-        var text = Label(rect, "Label", label, 22, 0, 0, width, height, primary ? new Color(.08f, .12f, .12f) : Ink);
+        var text = Label(rect, "Label", label, 22, 0, 0, width, height, Ink);
         text.alignment = TextAlignmentOptions.Center;
+        PixelUITheme.Current.Style(button, primary);
         return button;
     }
     private static void Place(RectTransform rect, float x, float y, float width, float height)

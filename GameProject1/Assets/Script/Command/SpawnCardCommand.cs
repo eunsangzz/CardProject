@@ -4,7 +4,9 @@ using UnityEngine;
 
 public sealed class SpawnCardCommand : ICommand
 {
+#if UNITY_EDITOR
     public string DebugName => "SpawnCard";
+#endif
 
     private readonly System.Func<GameObject> spawnFunc;
     private GameObject spawned;

@@ -16,6 +16,7 @@ public sealed class StartMenuController : MonoBehaviour
 
     private void Start()
     {
+        gameObject.AddComponent<EndingUI>();
         RefreshSaveInfo();
         if (GameSaveController.Status.StartsWith("불러오기 실패"))
             SaveMenuOverlay.ShowMessage(GameSaveController.Status);
@@ -93,7 +94,7 @@ public sealed class StartMenuController : MonoBehaviour
             case CardId.Armory: return "무기고"; case CardId.Player: return "주민";
             case CardId.WoodShield: return "나무 방어구"; case CardId.IronShield: return "철 방어구";
             case CardId.WoodSword: return "목검"; case CardId.IronSword: return "철검";
-            default: return id.ToString();
+            default: return EndingCatalog.Name(id);
         }
     }
 }

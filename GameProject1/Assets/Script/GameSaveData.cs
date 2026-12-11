@@ -6,6 +6,8 @@ using System.Collections.Generic;
 {
     public int version = 1;
     public string runId;
+    public string campaignId;
+    public SavedEnding ending;
     public long savedUtcTicks;
     public bool defeated;
     public SavedEconomy economy;
@@ -24,16 +26,17 @@ using System.Collections.Generic;
 [Serializable] public sealed class SavedEconomy
 {
     public int gold, Day, Stage, CardLimit, storeUpgrade, Boss1Hp, Boss2Hp;
+    public int warehouseBonus;
     public bool BossStage, FirstNightEnemySpawned;
     public static SavedEconomy Capture(GameData data) => new SavedEconomy
     {
-        gold = data.gold, Day = data.Day, Stage = data.Stage, CardLimit = data.CardLimit,
+        warehouseBonus = data.WarehouseBonus, gold = data.gold, Day = data.Day, Stage = data.Stage, CardLimit = data.CardLimit,
         storeUpgrade = data.storeUpgrade, Boss1Hp = data.Boss1Hp, Boss2Hp = data.Boss2Hp,
         BossStage = data.BossStage, FirstNightEnemySpawned = data.FirstNightEnemySpawned
     };
     public GameData ToRuntime() => new GameData
     {
-        gold = gold, Day = Day, Stage = Stage, CardLimit = CardLimit, storeUpgrade = storeUpgrade,
+        WarehouseBonus = warehouseBonus, gold = gold, Day = Day, Stage = Stage, CardLimit = CardLimit, storeUpgrade = storeUpgrade,
         Boss1Hp = Boss1Hp, Boss2Hp = Boss2Hp, BossStage = BossStage,
         FirstNightEnemySpawned = FirstNightEnemySpawned
     };
@@ -47,7 +50,7 @@ using System.Collections.Generic;
 [Serializable] public sealed class SavedEnemy
 {
     public string id, kind;
-    public int attack, maximumHealth, health;
+    public int attack, maximumHealth, health, attacksMade;
 }
 [Serializable] public sealed class SavedStack { public List<string> cards = new List<string>(); }
 [Serializable] public sealed class SavedWork

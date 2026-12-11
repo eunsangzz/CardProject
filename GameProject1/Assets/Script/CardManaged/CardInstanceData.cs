@@ -78,5 +78,6 @@ public enum ArmorType
 {
     None = 0,
     Wood = 1,
-    Iron = 2
+    Iron = 2,
+    Steel = 3
 }

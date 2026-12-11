@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 686160bca06eb31457ed93fda856f19b, type: 3}
+  m_Name: PixelUITheme
+  m_EditorClassIdentifier:
+  basic: {fileID: 21300000, guid: 69cbaa938c5e72c4f925c2e61d05e24c, type: 3}
+  primary: {fileID: 21300000, guid: e6989eb00b9d34e47be8dcc487fc4af7, type: 3}
+  close: {fileID: 21300000, guid: 5019efe8b7ed34144b89c504549244d4, type: 3}
+  frame: {fileID: 21300000, guid: 6a1fa9a1c198a204d8b4c5a8ba60058e, type: 3}
+  inset: {fileID: 21300000, guid: 5849867678c137d45b5e3f74d7e383eb, type: 3}
+  divider: {fileID: 21300000, guid: 33a52746e16b3204da57c79025c08e98, type: 3}
+  track: {fileID: 21300000, guid: f30f69cf1b3ff6045a89afa799bf3897, type: 3}
+  progress: {fileID: 21300000, guid: d32f794b09cd617479e7d3015e812fd6, type: 3}
+  health: {fileID: 21300000, guid: ed8d264be457d3f459105efb92e2f321, type: 3}

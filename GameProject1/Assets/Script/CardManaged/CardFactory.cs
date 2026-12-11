@@ -17,6 +17,8 @@ public class CardFactory : MonoBehaviour
     private void Awake()
     {
         _map = new Dictionary<int, GameObject>();
+        foreach (var prefab in Resources.LoadAll<GameObject>("EndingCards"))
+            if (prefab.TryGetComponent<CardIdentity>(out var id)) _map[(int)id.cardId] = prefab;
         foreach (var e in entries)
         {
             if (e.prefab == null) continue;

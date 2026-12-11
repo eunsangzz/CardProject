@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using TMPro;
 using UnityEngine.EventSystems;
@@ -148,7 +149,7 @@ public class UImanager : MonoBehaviour
     {
         if (!GameplayAccess.CanStartDayAction) return;
         var gd = DataController.instance.gameData;
-        if (gd.GoldIngotCard >= 10) SetActiveIfExists(GameClearMessage, true);
+        SetActiveIfExists(GameClearMessage, false);
         if (!gd.Skill) SetActiveIfExists(cardSkillUi, false);
         CardInfo();
         CardSkillUI();
@@ -233,7 +234,7 @@ public class UImanager : MonoBehaviour
         var panel = cardInfoUi.GetComponent<RectTransform>();
         if (panel == null) return;
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0);
-        panel.anchoredPosition = new Vector2(-20, 20);
+        panel.anchoredPosition = new Vector2(-20, 95);
         panel.sizeDelta = new Vector2(380, 320);
         LayoutCardInfoText(CardNameText, 24, 24, 44);
         LayoutCardInfoText(CardInfoText, 24, 78, 218);
@@ -285,11 +286,10 @@ public class UImanager : MonoBehaviour
         _cardInfoMap[CardId.IronIngot] = ("철괴", "많은 것을 만들 수 있는 기본이면서 최강의 제료");
 
         _cardInfoMap[CardId.Armory] = ("무기고", "무기와 전투 장비를 제작하고 보관하는 건물이다.");
-        _cardInfoMap[CardId.Player] = ("주민", "주민이 없으면 게임은 끝나버린다. 배가 고프지");
-        _cardInfoMap[CardId.WoodShield] = ("나무 방패", "나무로 만든 기본 방패다. 주민의 방어력을 올리는 장비로 사용한다.");
-        _cardInfoMap[CardId.IronShield] = ("철 방패", "철로 만든 튼튼한 방패다. 더 높은 방어력을 제공하는 장비다.");
-        _cardInfoMap[CardId.WoodSword] = ("목검", "나무로 만든 기본 무기다. 주민의 공격력을 올리는 장비로 사용한다.");
-        _cardInfoMap[CardId.IronSword] = ("철검", "철로 만든 무기다. 목검보다 강한 공격력을 제공한다.");
+        _cardInfoMap[CardId.Player] = ("주민", "마을에서 일하고 전투에 참여합니다.");
+        foreach (var gear in EquipmentCatalog.All)
+            _cardInfoMap[gear.Card] = (EndingCatalog.Name(gear.Card),
+                "주민 카드 위에 놓으면 장착됩니다.\n기존 장비는 카드로 돌아옵니다.");
     }
 
     private void CardInfo()
@@ -303,7 +303,12 @@ public class UImanager : MonoBehaviour
             return;
         }
 
-        if (!touch.TryGetComponent<CardIdentity>(out var ident)) 
+        ShowCardInfo(touch);
+    }
+
+    public void ShowCardInfo(GameObject touch)
+    {
+        if (!touch || !touch.TryGetComponent<CardIdentity>(out var ident))
         {
             SetActiveIfExists(cardInfoUi, false);
             return;
@@ -313,11 +318,21 @@ public class UImanager : MonoBehaviour
         {
             SetActiveIfExists(cardInfoUi, true);
             if (CardNameText != null) CardNameText.text = info.displayName;
-            if (CardInfoText != null) CardInfoText.text = info.desc;
+            if (CardInfoText != null)
+            {
+                var gear = EquipmentCatalog.Find(ident.cardId);
+                if (gear == null) CardInfoText.text = info.desc;
+                else if (EndingInventory.TryGetArmor(touch, out var armor) && armor.Remaining == 0)
+                    CardInfoText.text = $"파손 · 내구도 0/{armor.Maximum}\n마을 공방의 방어구 수리 탭에서 {armor.Cost}골드로 수리한 뒤 장착하세요.";
+                else CardInfoText.text = EndingInventory.EquipmentEffect(gear, touch) + "\n" + info.desc;
+            }
             if (CardInfoText != null && ident.cardId == CardId.Player &&
                 touch.TryGetComponent<ResidentCombatStats>(out var stats) && stats.IsInitialized)
-                CardInfoText.text += $"\n무기: {ResidentCombatStats.GetWeaponName(stats.WeaponType)}" +
-                    $"\n공격력 {stats.AttackPower} (무기 +{stats.WeaponAttackBonus}) / 체력 {stats.CurrentHealth}";
+            {
+                if (CardNameText != null) CardNameText.text = stats.RoleName;
+                CardInfoText.text = $"무기  {ResidentCombatStats.GetWeaponName(stats.WeaponType)}\n" +
+                    $"공격력 {stats.AttackPower} (무기 +{stats.WeaponAttackBonus})\n체력 {stats.CurrentHealth} · {EndingInventory.ArmorDescription(stats)}";
+            }
         }
         else
         {
@@ -373,22 +388,7 @@ public class UImanager : MonoBehaviour
     // ===== 상점 업그레이드 =====
     public void StoreUpgrade()
     {
-        if (!GameplayAccess.CanStartDayAction) return;
-        var gd = DataController.instance.gameData;
-
-        if (gd.gold >= 100 && gd.storeUpgrade == 0)
-        {
-
-            gd.storeUpgrade += 1;
-            gd.AddGold(-100);
-            SetActiveIfExists(StoreUpBtn, false);
-        }
-        else if (gd.gold < 100)
-        {
-            SetActiveIfExists(ErrorMessage, true);
-            if (ErrorMessageText != null)
-                ErrorMessageText.text = "상점을 업그레이드\n하려면 100골드가 필요합니다!";
-        }
+        if (!EndingInventory.TryUpgradeShop()) SaveMenuOverlay.ShowMessage("상점 1단계는 30골드, 2단계는 60골드가 필요합니다.");
     }
 
     // ===== 씬/게임오버 =====
@@ -432,70 +432,72 @@ public class UImanager : MonoBehaviour
 
     private GameObject BuildRuntimeRecipeUi()
     {
-        Canvas canvas = ResolveScreenUiCanvas();
+        Canvas canvas = RuntimeStackUiLayout.ResolveScreenUiCanvas();
         if (canvas == null)
             return null;
 
-        GameObject root = CreateRuntimePanel(
-            "RuntimeRecipeList",
-            canvas.transform,
-            new Vector2(360f, 1000f),
-            new Vector2(-770f, -10f),
-            new Color(0f, 0f, 0f, 0f));
-        root.transform.SetAsLastSibling();
+        var root = new GameObject("RuntimeRecipeList", typeof(RectTransform));
+        var rect = root.GetComponent<RectTransform>();
+        rect.SetParent(canvas.transform, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
+        rect.anchoredPosition = new Vector2(20, -90);
+        rect.sizeDelta = new Vector2(340, 904);
+        float available = ((RectTransform)canvas.transform).rect.height - 170f;
+        rect.localScale = Vector3.one * Mathf.Clamp(available / rect.sizeDelta.y, .5f, 1f);
 
-        GameObject listPanel = CreateRuntimePanel(
-            "RecipeCraftList",
-            root.transform,
-            new Vector2(340f, 700f),
-            new Vector2(0f, 125f),
-            new Color(0.96f, 0.92f, 0.78f, 0.98f));
+        var listPanel = CreateRuntimePanel("RecipeCraftList", rect, new Vector2(340, 680), new Vector2(0, 112));
+        var detailPanel = CreateRuntimePanel("RecipeDetail", rect, new Vector2(340, 212), new Vector2(0, -346));
+        var title = CreateRuntimeText("RecipeTitle", listPanel.transform, "제작 레시피", 27,
+            TextAlignmentOptions.MidlineLeft, PixelUITheme.Gold);
+        SetStretch(title.rectTransform, 24, 64, 18, 614);
 
-        GameObject detailPanel = CreateRuntimePanel(
-            "RecipeDetail",
-            root.transform,
-            new Vector2(340f, 250f),
-            new Vector2(0f, -370f),
-            new Color(0.96f, 0.92f, 0.78f, 0.98f));
-
-        TextMeshProUGUI titleText = CreateRuntimeText(
-            "RecipeTitle",
-            listPanel.transform,
-            "레시피",
-            30f,
-            TextAlignmentOptions.Center,
-            Color.black);
-        SetStretch(titleText.rectTransform, 16f, 178f, 14f, 632f);
-
-        TextMeshProUGUI tabText = CreateRuntimeText(
-            "RecipeTabText",
-            listPanel.transform,
-            "제작물",
-            30f,
-            TextAlignmentOptions.Center,
-            Color.black);
-        SetStretch(tabText.rectTransform, 166f, 16f, 14f, 632f);
-
-        CreateRecipeSectionHeader(listPanel.transform, "기본", 218f);
-        CreateRecipeSectionHeader(listPanel.transform, "중요", 22f);
+        var standard = new GameObject("Village recipes", typeof(RectTransform)).GetComponent<RectTransform>();
+        standard.SetParent(listPanel.transform, false);
+        SetStretch(standard, 0, 0, 0, 0);
+        var armory = new GameObject("Armory recipes", typeof(RectTransform)).GetComponent<RectTransform>();
+        armory.SetParent(listPanel.transform, false);
+        SetStretch(armory, 0, 0, 0, 0);
+        CreateRecipeSectionHeader(standard, "중요", 26f);
+        var villageTab = RecipeTab(listPanel.transform, "기본 · 건설", -76);
+        var gearTab = RecipeTab(listPanel.transform, "장비", 76);
 
         TextMeshProUGUI detailText = CreateRuntimeText(
             "RecipeDetailText",
             detailPanel.transform,
             "",
-            23f,
+            20f,
             TextAlignmentOptions.TopLeft,
-            Color.black);
+            PixelUITheme.Ink);
         detailText.enableWordWrapping = true;
+        detailText.enableAutoSizing = true;
+        detailText.fontSizeMin = 16;
+        detailText.fontSizeMax = 20;
         SetStretch(detailText.rectTransform, 22f, 22f, 18f, 18f);
 
-        Button closeButton = CreateSmallCloseButton(root.transform);
+        Button closeButton = CreateSmallCloseButton(listPanel.transform);
         closeButton.onClick.AddListener(() => SetActiveIfExists(runtimeRecipeUi, false));
 
         for (int i = 0; i < RecipeEntries.Length; i++)
-            CreateRecipeButton(listPanel.transform, RecipeEntries[i], i, detailText);
+            CreateRecipeButton(standard, RecipeEntries[i], i, detailText);
 
-        ShowRecipeDetail(detailText, RecipeEntries[0]);
+        var gearRecipes = EndingCatalog.Recipes.Where(r => r.Station == CardId.Armory)
+            .Select(r => new RecipeEntry(EndingCatalog.Name(r.Output),
+                "주민 1 + 무기고\n" + string.Join(" + ", r.Materials.Select(m => EndingCatalog.Name(m.Key) + " " + m.Value)),
+                EquipmentCatalog.Find(r.Output).Effect, $"{r.Duration:0}초")).ToArray();
+        for (int i = 0; i < gearRecipes.Length; i++)
+            CreateRecipeButton(armory, gearRecipes[i], i, detailText, true);
+
+        void SelectRecipes(bool equipment)
+        {
+            standard.gameObject.SetActive(!equipment);
+            armory.gameObject.SetActive(equipment);
+            PixelUITheme.Current.SetAccent(villageTab, !equipment);
+            PixelUITheme.Current.SetAccent(gearTab, equipment);
+            ShowRecipeDetail(detailText, equipment ? gearRecipes[0] : RecipeEntries[0]);
+        }
+        villageTab.onClick.AddListener(() => SelectRecipes(false));
+        gearTab.onClick.AddListener(() => SelectRecipes(true));
+        SelectRecipes(false);
 
         return root;
     }
@@ -505,7 +507,7 @@ public class UImanager : MonoBehaviour
         if (runtimeRecipeUi == null)
             return;
 
-        Canvas canvas = ResolveScreenUiCanvas();
+        Canvas canvas = RuntimeStackUiLayout.ResolveScreenUiCanvas();
         if (canvas == null)
             return;
 
@@ -513,53 +515,12 @@ public class UImanager : MonoBehaviour
             runtimeRecipeUi.transform.SetParent(canvas.transform, false);
     }
 
-    private static Canvas ResolveScreenUiCanvas()
-    {
-        Canvas[] canvases = FindObjectsOfType<Canvas>(true);
-        Canvas fallback = null;
-
-        for (int i = 0; i < canvases.Length; i++)
-        {
-            Canvas canvas = canvases[i];
-            if (canvas == null || canvas.GetComponent<TutorialView>() != null || IsCardAttachedCanvas(canvas))
-                continue;
-
-            if (fallback == null)
-                fallback = canvas;
-
-            if (canvas.renderMode == RenderMode.ScreenSpaceOverlay ||
-                canvas.renderMode == RenderMode.ScreenSpaceCamera)
-            {
-                return canvas;
-            }
-        }
-
-        return fallback;
-    }
-
-    private static bool IsCardAttachedCanvas(Canvas canvas)
-    {
-        Transform current = canvas.transform;
-        while (current != null)
-        {
-            if (current.name == "WorkProgressCanvas" ||
-                current.GetComponent<CardIdentity>() != null)
-            {
-                return true;
-            }
-
-            current = current.parent;
-        }
-
-        return false;
-    }
-
     private GameObject CreateRuntimePanel(
         string name,
         Transform parent,
         Vector2 size,
         Vector2 anchoredPosition,
-        Color color)
+        bool inset = false)
     {
         GameObject panel = new GameObject(name, typeof(RectTransform), typeof(Image));
         panel.transform.SetParent(parent, false);
@@ -571,15 +532,8 @@ public class UImanager : MonoBehaviour
         rect.sizeDelta = size;
         rect.anchoredPosition = anchoredPosition;
 
-        Image image = panel.GetComponent<Image>();
-        image.color = color;
-
-        if (color.a > 0f)
-        {
-            Outline outline = panel.AddComponent<Outline>();
-            outline.effectColor = Color.black;
-            outline.effectDistance = new Vector2(3f, -3f);
-        }
+        if (inset) PixelUITheme.Current.Inset(rect);
+        else PixelUITheme.Current.Frame(rect);
 
         return panel;
     }
@@ -617,15 +571,15 @@ public class UImanager : MonoBehaviour
             parent,
             new Vector2(300f, 34f),
             new Vector2(0f, y),
-            new Color(1f, 0.95f, 0.72f, 0.72f));
+            inset: true);
 
         TextMeshProUGUI label = CreateRuntimeText(
             "Label",
             header.transform,
-            title + "                      -",
+            title,
             22f,
             TextAlignmentOptions.MidlineLeft,
-            Color.black);
+            PixelUITheme.Gold);
         SetStretch(label.rectTransform, 8f, 8f, 4f, 4f);
     }
 
@@ -643,32 +597,30 @@ public class UImanager : MonoBehaviour
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(1f, 1f);
         rect.sizeDelta = new Vector2(34f, 34f);
-        rect.anchoredPosition = new Vector2(-8f, -8f);
+        rect.anchoredPosition = new Vector2(-20f, -24f);
 
-        Image image = buttonObject.GetComponent<Image>();
-        image.color = new Color(1f, 0.98f, 0.9f, 1f);
+        var button = buttonObject.GetComponent<Button>();
+        PixelUITheme.Current.Style(button, icon: true);
+        return button;
+    }
 
-        Outline outline = buttonObject.AddComponent<Outline>();
-        outline.effectColor = Color.black;
-        outline.effectDistance = new Vector2(3f, -3f);
-
-        TextMeshProUGUI label = CreateRuntimeText(
-            "Label",
-            buttonObject.transform,
-            "<",
-            26f,
-            TextAlignmentOptions.Center,
-            Color.black);
-        SetStretch(label.rectTransform, 0f, 0f, 0f, 0f);
-
-        return buttonObject.GetComponent<Button>();
+    private Button RecipeTab(Transform parent, string title, float x)
+    {
+        var tab = CreateRuntimePanel(title, parent, new Vector2(146, 42), new Vector2(x, 244));
+        var button = tab.AddComponent<Button>();
+        button.targetGraphic = tab.GetComponent<Image>();
+        var text = CreateRuntimeText("Label", tab.transform, title, 18, TextAlignmentOptions.Center, PixelUITheme.Ink);
+        SetStretch(text.rectTransform, 6, 6, 0, 0);
+        PixelUITheme.Current.Style(button);
+        return button;
     }
 
     private void CreateRecipeButton(
         Transform parent,
         RecipeEntry recipe,
         int index,
-        TextMeshProUGUI detailText)
+        TextMeshProUGUI detailText,
+        bool gear = false)
     {
         GameObject buttonObject = new GameObject(
             recipe.Title + "Button",
@@ -682,14 +634,10 @@ public class UImanager : MonoBehaviour
         rect.anchorMin = new Vector2(0.5f, 1f);
         rect.anchorMax = new Vector2(0.5f, 1f);
         rect.pivot = new Vector2(0.5f, 1f);
-        rect.sizeDelta = new Vector2(300f, 28f);
-        rect.anchoredPosition = GetRecipeButtonPosition(index);
-
-        Image image = buttonObject.GetComponent<Image>();
-        image.color = new Color(1f, 0.98f, 0.88f, 0.08f);
+        rect.sizeDelta = new Vector2(300f, gear ? 50f : 28f);
+        rect.anchoredPosition = gear ? new Vector2(0, -134 - index * 58) : GetRecipeButtonPosition(index);
 
         Button button = buttonObject.GetComponent<Button>();
-        button.targetGraphic = image;
         button.onClick.AddListener(() => ShowRecipeDetail(detailText, recipe));
 
         EventTrigger trigger = buttonObject.GetComponent<EventTrigger>();
@@ -699,18 +647,19 @@ public class UImanager : MonoBehaviour
             "Label",
             buttonObject.transform,
             "• " + recipe.Title,
-            21f,
+            18f,
             TextAlignmentOptions.MidlineLeft,
-            Color.black);
-        SetStretch(label.rectTransform, 8f, 8f, 0f, 0f);
+            PixelUITheme.Ink);
+        SetStretch(label.rectTransform, 12f, 12f, 0f, 0f);
+        PixelUITheme.Current.Style(button);
     }
 
     private static Vector2 GetRecipeButtonPosition(int index)
     {
         if (index < 5)
-            return new Vector2(0f, -152f - (index * 32f));
+            return new Vector2(0f, -130f - (index * 32f));
 
-        return new Vector2(0f, -360f - ((index - 5) * 32f));
+        return new Vector2(0f, -352f - ((index - 5) * 31f));
     }
 
     private static void AddEventTrigger(EventTrigger trigger, EventTriggerType type, UnityEngine.Events.UnityAction action)
@@ -723,8 +672,7 @@ public class UImanager : MonoBehaviour
     private static void ShowRecipeDetail(TextMeshProUGUI detailText, RecipeEntry recipe)
     {
         detailText.text =
-            recipe.Title + "\n" +
-            "----------------\n" +
+            "<color=#FFCF74>" + recipe.Title + "</color>\n\n" +
             recipe.Requirements + "\n\n" +
             "결과: " + recipe.Result + "\n" +
             "시간: " + recipe.Duration;

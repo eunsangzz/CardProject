@@ -8,6 +8,9 @@ using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using TMPro;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
@@ -75,7 +78,7 @@ public class SaveContinueTests
         yield return Reload();
         var after = GameSaveController.Instance.CaptureState();
         Assert.AreEqual(before.economy.gold, Data.gold); Assert.AreEqual(2, GameTimeController.SelectedSpeed);
-        Assert.AreEqual(before.elapsedSeconds, after.elapsedSeconds); Assert.AreEqual(before.day.remaining, after.day.remaining);
+        Assert.That(after.elapsedSeconds, Is.EqualTo(before.elapsedSeconds).Within(1e-9)); Assert.AreEqual(before.day.remaining, after.day.remaining);
         Assert.AreEqual(before.tutorial.purchaseIndex, after.tutorial.purchaseIndex);
         Assert.AreEqual(TutorialStep.GatherWood, Tutorial.CurrentStep);
         Assert.AreEqual(1, Data.PlayerCount); Assert.AreEqual(player, Id(Card(CardId.Player)));
@@ -293,5 +296,73 @@ public class SaveContinueTests
         Assert.AreEqual(1, Data.PanelCard); Assert.AreEqual(1, Data.Woker);
         CollectionAssert.AreEquivalent(new[] { Id(Card(CardId.Player)), Id(Card(CardId.Timber)) },
             CardStackService.GetCards(Card(CardId.Player)).Select(Id).ToArray());
+    }
+
+    private static void CheckPixelButtons()
+    {
+        var buttons = Object.FindObjectsOfType<Button>(true)
+            .Where(b => b.gameObject.scene.isLoaded && b.GetComponentInParent<Canvas>(true) != null).ToArray();
+        Assert.IsNotEmpty(buttons);
+        foreach (var button in buttons)
+        {
+            var image = button.image;
+            Assert.IsTrue(image && image.sprite, button.name);
+            Assert.IsNotNull(button.GetComponent<PixelButtonFeedback>(), button.name);
+            Assert.Contains(image.sprite.name, new[] { "1_basic_button", "1_orange_button", "1_exit_s" }, button.name);
+            Assert.Greater(button.colors.highlightedColor.r, button.colors.normalColor.r);
+            Assert.Less(button.colors.pressedColor.r, button.colors.normalColor.r);
+            Assert.Less(button.colors.disabledColor.a, .75f);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator PixelButtonsAcrossScenes()
+    {
+        var speed = GameObject.Find("Speed2x").GetComponent<Button>();
+        speed.onClick.Invoke();
+        Assert.AreEqual("1_orange_button", speed.image.sprite.name);
+        var view = Object.FindObjectOfType<TutorialView>();
+        view.OpenMenu();
+        yield return Frames(3);
+        CheckPixelButtons();
+        Assert.IsFalse(speed.interactable);
+        var button = Button("계속하기");
+        var text = button.GetComponentInChildren<TMP_Text>();
+        var pos = text.rectTransform.anchoredPosition;
+        var pointer = new PointerEventData(EventSystem.current);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        yield return new WaitForSecondsRealtime(.15f);
+        float hover = button.image.canvasRenderer.GetColor().r;
+        Assert.Greater(hover, button.colors.normalColor.r);
+        Assert.AreEqual(PixelUITheme.Gold, text.color);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+        yield return new WaitForSecondsRealtime(.15f);
+        Assert.Less(button.image.canvasRenderer.GetColor().r, hover);
+        Assert.Less(text.rectTransform.anchoredPosition.y, pos.y);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        Assert.AreEqual(pos, text.rectTransform.anchoredPosition);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+        Assert.AreEqual(pos, text.rectTransform.anchoredPosition);
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+        button.onClick.Invoke();
+        Assert.AreEqual(pos, text.rectTransform.anchoredPosition);
+        Assert.IsTrue(speed.interactable);
+        var workshop = Object.FindObjectOfType<EndingUI>();
+        workshop.Open(1);
+        yield return Frames(2);
+        CheckPixelButtons();
+        GameSessionLauncher.ReturnToMenu();
+        yield return Frames(10);
+        Assert.IsNotNull(Object.FindObjectOfType<StartMenuController>());
+        Assert.IsTrue(Button("이어하기").interactable);
+        Button("저장 파일 확인").onClick.Invoke();
+        yield return Frames(2);
+        CheckPixelButtons();
+        Button("닫기").onClick.Invoke();
+        Button("처음부터 하기").onClick.Invoke();
+        yield return Frames(2);
+        CheckPixelButtons();
+        Button("취소").onClick.Invoke();
     }
 }

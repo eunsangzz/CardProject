@@ -2,12 +2,18 @@ using UnityEngine;
 
 public class EnemyCombatStats : MonoBehaviour
 {
+    public int AttacksMade { get; private set; }
+    public int NextAttackDamage()
+    {
+        AttacksMade++;
+        return attackPower * (SaveKind == FinalEnemyView.BossKind && AttacksMade % 3 == 0 ? 2 : 1);
+    }
     public string SaveId { get; private set; } = System.Guid.NewGuid().ToString("N");
     public string SaveKind { get; set; } = "DefaultEnemy";
     public SavedEnemy CaptureState() => new SavedEnemy
-    { id = SaveId, kind = SaveKind, attack = attackPower, maximumHealth = maxHealth, health = currentHealth };
+    { id = SaveId, kind = SaveKind, attack = attackPower, maximumHealth = maxHealth, health = currentHealth, attacksMade = AttacksMade };
     public void RestoreState(SavedEnemy state)
-    { SaveId = state.id; SaveKind = state.kind; attackPower = state.attack; maxHealth = state.maximumHealth; currentHealth = state.health; }
+    { AttacksMade = state.attacksMade; SaveId = state.id; SaveKind = state.kind; attackPower = state.attack; maxHealth = state.maximumHealth; currentHealth = state.health; }
     [Header("Card Stats")]
     [SerializeField, Min(1), Tooltip("카드에 표시되고 전투에 사용되는 공격력입니다.")]
     private int attackPower = 1;

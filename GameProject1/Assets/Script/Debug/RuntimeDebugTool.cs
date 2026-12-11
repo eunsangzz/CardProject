@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -74,6 +75,8 @@ public class RuntimeDebugTool : MonoBehaviour
                 ? $"Spawned {_selectedSpawnCard}."
                 : $"Failed to spawn {_selectedSpawnCard}. Check CardFactory prefab mapping.";
         }
+        if (GUILayout.Button("Gold Ingot Cheat"))
+            _cardManager.Cheat();
         GUI.enabled = true;
 
         GUILayout.Space(10f);
@@ -291,3 +294,4 @@ public class RuntimeDebugTool : MonoBehaviour
         return saveResult + "\n\n" + loadResult;
     }
 }
+#endif

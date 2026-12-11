@@ -117,12 +117,26 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
 
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
     }
 
     private void LayoutTopHud()
     {
+        var bar = _canvas.transform.Find("InfoBack") as RectTransform;
+        if (bar != null)
+        {
+            bar.anchorMin = new Vector2(0, 1);
+            bar.anchorMax = Vector2.one;
+            bar.anchoredPosition = new Vector2(0, -38);
+            bar.sizeDelta = new Vector2(0, 80);
+        }
+        var objective = _canvas.transform.Find("Image") as RectTransform;
+        if (objective != null)
+        {
+            objective.anchorMin = objective.anchorMax = new Vector2(.5f, 1);
+            objective.anchoredPosition = new Vector2(-145, -36);
+        }
+
         SetRect("Gold", Scaled(new Vector2(-760f, -15f)), Scaled(new Vector2(96f, 34f)), TextAlignmentOptions.MidlineLeft, Scaled(20f));
         SetRect("FoodCount", Scaled(new Vector2(-630f, -15f)), Scaled(new Vector2(122f, 34f)), TextAlignmentOptions.MidlineLeft, Scaled(20f));
         SetRect("CardCount", Scaled(new Vector2(-500f, -15f)), Scaled(new Vector2(124f, 34f)), TextAlignmentOptions.MidlineLeft, Scaled(20f));
@@ -160,6 +174,7 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
         SetTopLeftButtonRect("Buy", Scaled(new Vector2(160f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
         SetTopLeftButtonRect("CardBuy", Scaled(new Vector2(160f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
         SetTopLeftButtonRect("SellBtn", Scaled(new Vector2(264f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
+        SetTopLeftButtonRect("Upgrade", Scaled(new Vector2(368f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
         SetTopLeftButtonRect("StoreUp", Scaled(new Vector2(368f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
     }
 
@@ -185,6 +200,8 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
         rect.sizeDelta = size;
         rect.anchoredPosition = anchoredPosition;
 
+        var caption = transform.GetComponentInChildren<Text>(true);
+        if (caption != null) caption.fontSize = Mathf.RoundToInt(fontSize);
         TextMeshProUGUI[] texts = transform.GetComponentsInChildren<TextMeshProUGUI>(true);
         for (int i = 0; i < texts.Length; i++)
         {
@@ -314,45 +331,15 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
         }
     }
 
-    private static Canvas ResolveScreenUiCanvas()
+    // Dialogs and the tutorial also own overlay canvases. Keep HUD controls on the play scene.
+    public static Canvas ResolveScreenUiCanvas()
     {
-        Canvas[] canvases = FindObjectsOfType<Canvas>(true);
-        Canvas fallback = null;
-
-        for (int i = 0; i < canvases.Length; i++)
+        foreach (var canvas in FindObjectsOfType<Canvas>(true))
         {
-            Canvas canvas = canvases[i];
-            if (canvas == null || canvas.GetComponent<TutorialView>() != null || IsCardAttachedCanvas(canvas))
-                continue;
-
-            if (fallback == null)
-                fallback = canvas;
-
-            if (canvas.renderMode == RenderMode.ScreenSpaceOverlay ||
-                canvas.renderMode == RenderMode.ScreenSpaceCamera)
-            {
+            if (canvas.renderMode != RenderMode.WorldSpace && canvas.transform.Find("InfoBack") != null)
                 return canvas;
-            }
         }
-
-        return fallback;
-    }
-
-    private static bool IsCardAttachedCanvas(Canvas canvas)
-    {
-        Transform current = canvas.transform;
-        while (current != null)
-        {
-            if (current.name == "WorkProgressCanvas" ||
-                current.GetComponent<CardIdentity>() != null)
-            {
-                return true;
-            }
-
-            current = current.parent;
-        }
-
-        return false;
+        return null;
     }
 
     private void SetSceneObjectActive(string objectName, bool active)

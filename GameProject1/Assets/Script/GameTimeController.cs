@@ -64,6 +64,8 @@ public sealed class GameTimeController : MonoBehaviour
         }
     }
 
+    public static void ResumeSelectedSpeed() => EnsureInstance().SelectSpeed(SelectedSpeed);
+
     public static void SetGameOverPaused(bool paused)
     {
         var controller = EnsureInstance();
@@ -204,7 +206,7 @@ public sealed class GameTimeController : MonoBehaviour
 
     private void CreateUi()
     {
-        Canvas canvas = ResolveScreenCanvas();
+        Canvas canvas = RuntimeStackUiLayout.ResolveScreenUiCanvas();
         if (canvas == null)
             return;
 
@@ -219,10 +221,10 @@ public sealed class GameTimeController : MonoBehaviour
         rootRect.anchorMin = Vector2.one;
         rootRect.anchorMax = Vector2.one;
         rootRect.pivot = Vector2.one;
-        rootRect.anchoredPosition = new Vector2(-20f, -64f);
+        rootRect.anchoredPosition = new Vector2(-20f, -82f);
         rootRect.sizeDelta = new Vector2(276f, 48f);
 
-        _uiRoot.GetComponent<Image>().color = new Color(0.08f, 0.07f, 0.06f, 0.88f);
+        PixelUITheme.Current.Inset(_uiRoot.transform);
 
         _pauseButton = CreateButton(_uiRoot.transform, "Pause", "정지", 0);
         _pauseButton.onClick.AddListener(TogglePause);
@@ -287,6 +289,7 @@ public sealed class GameTimeController : MonoBehaviour
         if (font != null)
             text.font = font;
 
+        PixelUITheme.Current.Style(button);
         return button;
     }
 
@@ -316,34 +319,7 @@ public sealed class GameTimeController : MonoBehaviour
         if (button == null)
             return;
 
-        Image image = button.GetComponent<Image>();
-        if (image != null)
-        {
-            image.color = selected
-                ? new Color(0.95f, 0.58f, 0.16f, 1f)
-                : new Color(0.30f, 0.24f, 0.18f, 1f);
-        }
+        PixelUITheme.Current.SetAccent(button, selected);
     }
 
-    private static Canvas ResolveScreenCanvas()
-    {
-        Canvas[] canvases = FindObjectsOfType<Canvas>(true);
-        Canvas fallback = null;
-
-        for (int i = 0; i < canvases.Length; i++)
-        {
-            Canvas canvas = canvases[i];
-            if (canvas == null || canvas.GetComponent<TutorialView>() != null ||
-                canvas.renderMode == RenderMode.WorldSpace)
-                continue;
-
-            if (fallback == null)
-                fallback = canvas;
-
-            if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
-                return canvas;
-        }
-
-        return fallback;
-    }
 }

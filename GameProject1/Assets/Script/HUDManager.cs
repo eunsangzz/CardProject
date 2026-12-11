@@ -73,7 +73,15 @@ public class HUDManager : MonoBehaviour
         ApplyCookieRunFontToTexts();
         ConfigureTimerText();
         SetStaticTexts();
-        if (QuestText != null) QuestText.gameObject.SetActive(false);
+        if (GoalText == null) GoalText = QuestText;
+        if (GoalText != null)
+        {
+            GoalText.gameObject.SetActive(true);
+            GoalText.enableAutoSizing = true;
+            GoalText.fontSizeMin = 14;
+            GoalText.fontSizeMax = 23;
+        }
+        if (QuestText != null && QuestText != GoalText) QuestText.gameObject.SetActive(false);
         if (QuestNumText != null) QuestNumText.gameObject.SetActive(false);
 
         GameData gd = DataController.instance != null
@@ -84,6 +92,7 @@ public class HUDManager : MonoBehaviour
 
     private void Update()
     {
+        if (GoalText != null) GoalText.text = FinalBattleController.GoalText;
         if (dayNight != null && slTimer != null)
         {
             slTimer.value = dayNight.TimeLeft;
@@ -171,7 +180,7 @@ public class HUDManager : MonoBehaviour
         if (PanelCountText) PanelCountText.text = "판자 : " + gd.PanelCard;
         if (BranchCountText) BranchCountText.text = "나뭇가지 : " + gd.BranchCard;
 
-        if (GoalText) GoalText.text = "목표 : 금괴 10 / " + gd.GoldIngotCard;
+        if (GoalText) GoalText.text = FinalBattleController.GoalText;
     }
 
     private void SetStaticTexts()
@@ -192,7 +201,7 @@ public class HUDManager : MonoBehaviour
                 "카드를 클릭해\n" +
                 "팔 수 있습니다.";
         }
-        if (tutoStoreUpText) tutoStoreUpText.text = "100골드로 상점을 업그레이드할 수 있습니다. 새로운 재료가 나옵니다.";
+        if (tutoStoreUpText) tutoStoreUpText.text = "30골드로 상점을 1단계로 업그레이드할 수 있습니다. 새로운 재료가 나옵니다.";
 
         if (gameOverText) gameOverText.text = "게임오버!\n모든 주민이\n모두 사라졌습니다.";
         if (startText) startText.text = "목표를 달성했습니다.\n게임 클리어!";

@@ -12,12 +12,14 @@ public sealed class GameSaveController : MonoBehaviour
     public static bool IsRestoring { get; private set; }
     public static GameSaveData Pending { get; private set; }
     public static string FilePathOverride; // Tests use an isolated directory.
-    public static GameSaveStore Store => new GameSaveStore(FilePathOverride ?? Path.Combine(Application.persistentDataPath, "GameProgress.v1.json"));
+    public static GameSaveStore Store => new GameSaveStore(FilePathOverride ?? Path.Combine(Application.persistentDataPath, "GameProgress.v2.json"));
     public static string Status { get; private set; } = "";
     private static bool _explicitEntry;
     private bool _ready, _requested, _dirty;
     private float _nextSave;
     private string _runId;
+    private string _campaignId;
+    public static FinalCheckpointStore Checkpoints => new FinalCheckpointStore(FilePathOverride != null ? FilePathOverride + ".checkpoint" : Path.Combine(Application.persistentDataPath, "FinalBattleCheckpoint.v2.json"));
     private double _elapsed;
     private Action _afterSave;
     private GameData _data;
@@ -37,16 +39,56 @@ public sealed class GameSaveController : MonoBehaviour
     // Menu inspection must not initialize a run or modify the saved file.
     public static bool ReadContinueInfo(out GameSaveData save, out string message)
     {
-        if (!Store.TryRead(out save, out message)) return false;
+        if (!Store.Exists && FilePathOverride == null) {
+            var legacy = new GameSaveStore(Path.Combine(Application.persistentDataPath, "GameProgress.v1.json"));
+            if (legacy.Exists) {
+                if (!legacy.TryRead(out save, out message)) return false;
+                Upgrade(save); // Preview migration without modifying either file.
+            } else if (!Store.TryRead(out save, out message)) return false;
+        } else if (!Store.TryRead(out save, out message)) return false;
+        Upgrade(save);
         var scenario = Resources.Load<TutorialScenario>("Tutorial/FirstPlay");
         if (save.hasTutorial && (scenario == null || save.tutorial.version != scenario.Version || save.tutorial.purchaseIndex > scenario.GuidedPurchases.Length))
         { message = "튜토리얼 버전이 달라 이어갈 수 없습니다. 원본을 보존합니다."; return false; }
         return true;
     }
+    public static bool HasAnySave => Store.Exists || (FilePathOverride == null && new GameSaveStore(Path.Combine(Application.persistentDataPath, "GameProgress.v1.json")).Exists);
+    private static void Upgrade(GameSaveData save)
+    {
+        if (save.version == 2) return;
+        save.version = 2; save.campaignId = save.runId;
+        save.ending = new SavedEnding { firstBattleWon = save.hasTutorial && save.tutorial.history.wonBattle };
+    }
+    public bool CreateFinalCheckpoint(out string message)
+    {
+        message = "";
+        if (!_ready || IsRestoring) { message = "저장 준비 중입니다."; return false; }
+        try { Checkpoints.Write(CaptureState()); return true; }
+        catch (Exception e) { message = "전투 전 저장 실패: " + e.Message; return false; }
+    }
+    public static bool CanRetryFinal(out string message)
+    {
+        GameSaveData current;
+        if (Instance != null) current = Instance.CaptureState();
+        else if (!Store.TryReadSnapshot(out current, out message)) return false;
+        return Checkpoints.TryBranch(current, out _, out message);
+    }
+    public static bool PrepareFinalRetry()
+    {
+        GameSaveData current;
+        if (Instance != null) current = Instance.CaptureState();
+        else if (!Store.TryReadSnapshot(out current, out var error)) { Status = error; return false; }
+        if (!Checkpoints.TryBranch(current, out var save, out var message)) { Status = message; return false; }
+        // Persist the branch before leaving a defeat screen, so process exit cannot lose the retry.
+        try { Store.Write(save); }
+        catch (Exception e) { Status = "재도전 저장 실패: " + e.Message; return false; }
+        Pending = save; IsRestoring = true; _explicitEntry = true; Status = "전투 전 저장에서 다시 시작합니다.";
+        DataController.instance.ReplaceData(save.economy.ToRuntime()); return true;
+    }
     public static void PrepareSceneEntry()
     {
         if (_explicitEntry || FindObjectOfType<CardFactory>() == null) return;
-        if (Store.Exists) PrepareContinue();
+        if (HasAnySave) PrepareContinue();
     }
     public static void RequestSave()
     { if (Instance != null && Instance._ready && !IsRestoring) { Instance._requested = true; Instance._dirty = true; } }
@@ -71,7 +113,7 @@ public sealed class GameSaveController : MonoBehaviour
             try
             {
                 using (GameTimeController.AcquirePause()) Restore(save);
-                _runId = save.runId; _elapsed = save.elapsedSeconds;
+                _runId = save.runId; _campaignId = save.campaignId; _elapsed = save.elapsedSeconds;
                 GameTimeController.RestorePaused(save.speed);
             }
             catch (Exception e)
@@ -84,7 +126,7 @@ public sealed class GameSaveController : MonoBehaviour
         }
         else
         {
-            _runId = Guid.NewGuid().ToString("N");
+            _runId = Guid.NewGuid().ToString("N"); _campaignId = _runId;
             GameplayRandom.State = unchecked((uint)Guid.NewGuid().GetHashCode()) | 1;
         }
         Pending = null; IsRestoring = false;
@@ -125,7 +167,9 @@ public sealed class GameSaveController : MonoBehaviour
         if (!_ready || IsRestoring) return false;
         try
         {
-            Store.Write(CaptureState());
+            var snapshot = CaptureState();
+            Store.Write(snapshot);
+            if (snapshot.ending.phase == FinalBattlePhase.Completed) Checkpoints.Invalidate();
             _dirty = false;
             Status = "저장 완료 · " + DateTime.Now.ToString("HH:mm:ss");
             SaveMenuOverlay.UpdateStatus(Status);
@@ -136,7 +180,7 @@ public sealed class GameSaveController : MonoBehaviour
     }
     public GameSaveData CaptureState()
     {
-        var save = new GameSaveData { runId = _runId, savedUtcTicks = DateTime.UtcNow.Ticks,
+        var save = new GameSaveData { version = 2, campaignId = _campaignId, ending = FinalBattleController.Ensure().CaptureState(), runId = _runId, savedUtcTicks = DateTime.UtcNow.Ticks,
             economy = SavedEconomy.Capture(_data), elapsedSeconds = _elapsed, speed = GameTimeController.SelectedSpeed,
             randomState = GameplayRandom.State, day = _day.CaptureState(), defeated = GameplayAccess.IsGameOver,
             hasTutorial = _tutorial != null, tutorial = _tutorial != null ? _tutorial.CaptureState() : null };
@@ -167,7 +211,7 @@ public sealed class GameSaveController : MonoBehaviour
         foreach (var card in save.cards)
             if (factory.GetPrefab((int)card.kind) == null) throw new InvalidDataException("카드 프리팹 누락: " + card.kind);
         foreach (var enemy in save.enemies)
-            if (enemy.kind != _day.EnemySaveKind) throw new InvalidDataException("적 종류 불일치");
+            if (!_day.CanRestoreEnemy(enemy.kind)) throw new InvalidDataException("적 종류 불일치");
         GameplayEvents.BeginSession();
         CardWorkService.ResetSession(); TurnBattleManager.ResetSession(); CardStackService.ResetSession();
         _data.Card.Clear();
@@ -198,6 +242,7 @@ public sealed class GameSaveController : MonoBehaviour
         WorkExecution.Instance.RestoreState(save.works, cards);
         WorkExecution.RefreshWorkers();
         _day.RestoreState(save.day);
+        FinalBattleController.Ensure().Restore(save.ending);
         TurnBattleManager.Instance.RestoreState(save.battle);
         if (save.hasTutorial && _tutorial != null) _tutorial.RestoreState(save.tutorial);
         foreach (var commands in FindObjectsOfType<CommandManager>()) commands.Clear();

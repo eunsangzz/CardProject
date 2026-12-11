@@ -44,6 +44,20 @@ public static class CardStackService
             return false;
         }
 
+        GameObject bestTarget = FindDropTarget(draggedCard, false);
+        if (bestTarget == null)
+            return false;
+
+        List<GameObject> mergedCards = Merge(draggedCard, bestTarget);
+        CraftManager craftManager = Object.FindObjectOfType<CraftManager>();
+        if (craftManager != null)
+            craftManager.TryStartWorkFromStack(mergedCards);
+
+        return true;
+    }
+
+    internal static GameObject FindDropTarget(GameObject draggedCard, bool includeLocked)
+    {
         List<GameObject> draggedGroup = GetCards(draggedCard);
         GameObject bestTarget = null;
         float bestDistance = float.MaxValue;
@@ -52,7 +66,7 @@ public static class CardStackService
             : null;
 
         if (gameData == null || gameData.Card == null)
-            return false;
+            return null;
 
         for (int i = 0; i < gameData.Card.Count; i++)
         {
@@ -60,7 +74,7 @@ public static class CardStackService
             if (candidate == null ||
                 !candidate.activeInHierarchy ||
                 draggedGroup.Contains(candidate) ||
-                CardWorkService.IsLocked(candidate))
+                (!includeLocked && CardWorkService.IsLocked(candidate)))
             {
                 continue;
             }
@@ -76,15 +90,7 @@ public static class CardStackService
             }
         }
 
-        if (bestTarget == null)
-            return false;
-
-        List<GameObject> mergedCards = Merge(draggedCard, bestTarget);
-        CraftManager craftManager = Object.FindObjectOfType<CraftManager>();
-        if (craftManager != null)
-            craftManager.TryStartWorkFromStack(mergedCards);
-
-        return true;
+        return bestTarget;
     }
 
     public static void Detach(GameObject card)

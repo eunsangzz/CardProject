@@ -35,6 +35,8 @@ public class GameManager : MonoBehaviour
     // Start is called before the first frame update
     private void Start()
     {
+        FinalBattleController.Ensure();
+        gameObject.AddComponent<EndingUI>();
         RecalculateTotals();
         var factory = FindObjectOfType<CardFactory>();
         if (factory != null && factory.HasPrefab(CardId.Player))
@@ -99,7 +101,9 @@ public class GameManager : MonoBehaviour
 
         // 게임 진행/경제
         _gd.SetGold(10);
+        _gd.WarehouseBonus = 0;
         _gd.SetCardLimit(15);
+        FinalBattleController.ResetSession();
         _gd.SetCardCount(0);
 
         _gd.SetPlayer(1);
@@ -136,7 +140,7 @@ public class GameManager : MonoBehaviour
 
     public void RecalculateTotals()
     {
-        _gd.SetFood(_gd.BananaCard + _gd.StrawBerryCard);
+        _gd.SetFood(_gd.BananaCard + _gd.StrawBerryCard + EndingInventory.Count(CardId.Bread));
 
         int total =
             _gd.WoodCard +
@@ -161,6 +165,14 @@ public class GameManager : MonoBehaviour
             _gd.KitchenCard +
             _gd.ArmoryCard;
 
+        foreach (var card in _gd.Card)
+            if (card != null && card.activeInHierarchy && card.TryGetComponent<CardIdentity>(out var identity) &&
+                (EndingCatalog.IsExpansion(identity.cardId) || EndingCatalog.IsEquipment(identity.cardId))) total++;
+        int bonus = Mathf.Min(3, EndingInventory.Count(CardId.Warehouse)) * 15;
+        if (bonus != _gd.WarehouseBonus) {
+            int limit = Mathf.Max(0, _gd.CardLimit - _gd.WarehouseBonus) + bonus;
+            _gd.WarehouseBonus = bonus; _gd.SetCardLimit(limit);
+        }
         _gd.SetCardCount(total);
     }
 }

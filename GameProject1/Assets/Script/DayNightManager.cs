@@ -9,6 +9,8 @@ public class DayNightManager : MonoBehaviour
     [SerializeField] private CardManager cardManager;
     [Header("Enemy")]
     [SerializeField] private GameObject enemyPrefab;
+    [Tooltip("Order of enemy introductions after the first encounter. Prefab names are also save identifiers.")]
+    [SerializeField] private GameObject[] recurringEnemies = Array.Empty<GameObject>();
     [SerializeField] private Transform enemyParent;
     [SerializeField] private int firstEnemyDay = 2;
     [SerializeField] private int recurringEnemyDayInterval = 7;
@@ -53,12 +55,22 @@ public class DayNightManager : MonoBehaviour
     }
     public GameObject RestoreEnemy(SavedEnemy state, Vector3 position)
     {
-        if (state.kind != EnemySaveKind) throw new System.IO.InvalidDataException("알 수 없는 적 종류: " + state.kind);
-        var enemy = enemyPrefab != null ? Instantiate(enemyPrefab, position, Quaternion.identity, enemyParent) : CreateDefaultEnemy(position);
-        var stats = enemy.GetComponent<EnemyCombatStats>() ?? enemy.AddComponent<EnemyCombatStats>();
+        if (FinalEnemyView.IsFinalKind(state.kind)) return FinalBattleController.Spawn(state.kind, position, state).gameObject;
+        var prefab = FindEnemyPrefab(state.kind);
+        if (!prefab) throw new System.IO.InvalidDataException("알 수 없는 적 종류: " + state.kind);
+        var stats = CreateEnemy(prefab, position);
         stats.RestoreState(state);
-        if (enemy.GetComponent<EnemyAI>() == null) enemy.AddComponent<EnemyAI>();
-        return enemy;
+        return stats.gameObject;
+    }
+
+    public bool CanRestoreEnemy(string kind) => FinalEnemyView.IsFinalKind(kind) || FindEnemyPrefab(kind) != null;
+
+    private GameObject FindEnemyPrefab(string kind)
+    {
+        if (enemyPrefab && enemyPrefab.name == kind) return enemyPrefab;
+        foreach (var prefab in recurringEnemies)
+            if (prefab && prefab.name == kind) return prefab;
+        return kind == "DefaultEnemy" ? Resources.Load<GameObject>("EnemyFaces/DefaultEnemy") : null;
     }
 
     private void Awake()
@@ -136,7 +148,7 @@ public class DayNightManager : MonoBehaviour
 
     public bool TryToggleManualSale()
     {
-        if (Phase != GamePhase.Daytime || !GameplayAccess.CanInteract) return false;
+        if (Phase != GamePhase.Daytime || !GameplayAccess.CanInteract || FinalBattleController.FreezesVillage) return false;
         _manualSaleEnabled = !_manualSaleEnabled;
         Notify(OnSellingChanged, IsSelling);
         GameSaveController.RequestSave();
@@ -148,7 +160,7 @@ public class DayNightManager : MonoBehaviour
     private void Update()
     {
         EvaluateGameOver();
-        if (GameSaveController.IsRestoring || Phase != GamePhase.Daytime || GameTimeController.IsSimulationPaused) return;
+        if (GameSaveController.IsRestoring || FinalBattleController.FreezesVillage || Phase != GamePhase.Daytime || GameTimeController.IsSimulationPaused) return;
         TimeLeft = Mathf.Max(0f, TimeLeft - Time.deltaTime);
         if (TimeLeft <= 0f) StartNight();
     }
@@ -245,12 +257,17 @@ public class DayNightManager : MonoBehaviour
                 case 3:
                     if (cardManager == null) cardManager = FindObjectOfType<CardManager>();
                     if (cardManager == null) { CancelCycle(); yield break; }
-                    if (_settlement.consumed < _settlement.residents && gd.BananaCard + gd.StrawBerryCard > 0)
+                    if (_settlement.consumed < _settlement.residents && gd.FoodCount > 0)
                     {
-                        int before = gd.BananaCard + gd.StrawBerryCard;
-                        cardManager.removeCard(gd.BananaCard > 0 ? 5 : 6);
+                        int before = gd.FoodCount;
+                        if (gd.BananaCard > 0 || gd.StrawBerryCard > 0) cardManager.removeCard(gd.BananaCard > 0 ? 5 : 6);
+                        else {
+                            var bread = System.Linq.Enumerable.FirstOrDefault(EndingInventory.Cards(CardId.Bread));
+                            if (bread != null) EndingInventory.Remove(bread);
+                        }
+                        GameManager.Instance?.RecalculateTotals();
                         if (!IsCurrent(version)) yield break;
-                        if (gd.BananaCard + gd.StrawBerryCard < before) _settlement.consumed++;
+                        if (gd.FoodCount < before) _settlement.consumed++;
                         else _settlement.step = 4;
                     }
                     else _settlement.step = 4;
@@ -300,7 +317,7 @@ public class DayNightManager : MonoBehaviour
 
     private void SpawnEnemiesForDay(GameData gd)
     {
-        if (gd == null)
+        if (gd == null || FinalBattleController.FreezesVillage)
             return;
 
         bool isFirstEnemyDay = !gd.FirstNightEnemySpawned && gd.Day == firstEnemyDay;
@@ -317,9 +334,10 @@ public class DayNightManager : MonoBehaviour
 
         int spawnCount = baseEnemySpawnCount + growthStep;
 
+        int wave = isFirstEnemyDay ? 0 : gd.Day / recurringEnemyDayInterval - firstEnemyDay / recurringEnemyDayInterval;
         for (int i = 0; i < spawnCount; i++)
         {
-            SpawnEnemy(growthStep, i);
+            SpawnEnemy(SelectEnemy(wave, i), growthStep, i);
             gd.EnemyCount += 1;
         }
 
@@ -328,7 +346,16 @@ public class DayNightManager : MonoBehaviour
         GameplayEvents.RaiseEnemiesSpawned(spawnCount);
     }
 
-    private void SpawnEnemy(int healthGrowth, int spawnIndex)
+    private GameObject SelectEnemy(int wave, int slot)
+    {
+        if (wave == 0 || recurringEnemies.Length == 0) return enemyPrefab;
+        // Introduce bat, snake/boar and wolf/raider, then rotate through the roster.
+        int first = wave == 1 ? 0 : wave == 2 ? 1 : wave == 3 ? 3 : wave + 1;
+        var selected = recurringEnemies[(first + slot) % recurringEnemies.Length];
+        return selected ? selected : enemyPrefab;
+    }
+
+    private void SpawnEnemy(GameObject prefab, int healthGrowth, int spawnIndex)
     {
         var gd = DataController.instance.gameData;
         gd.EnsureRuntimeDefaults();
@@ -337,65 +364,18 @@ public class DayNightManager : MonoBehaviour
             CardSpawnPositionFinder.FindAvailablePosition(gd.Card) +
             new Vector3(spawnIndex * 0.85f, 1.25f, 0f);
 
-        GameObject enemy = enemyPrefab != null
-            ? Instantiate(enemyPrefab, spawnPosition, Quaternion.identity, enemyParent)
-            : CreateDefaultEnemy(spawnPosition);
+        var stats = CreateEnemy(prefab ? prefab : FindEnemyPrefab("DefaultEnemy"), spawnPosition);
+        if (prefab) stats.AddSpawnGrowth(healthGrowth);
+        else stats.Configure(baseEnemyHealth + healthGrowth, baseEnemyAttack);
+    }
 
+    private EnemyCombatStats CreateEnemy(GameObject prefab, Vector3 position)
+    {
+        var enemy = Instantiate(prefab, position, Quaternion.identity, enemyParent);
         enemy.name = "Enemy";
-
-        EnemyCombatStats stats = enemy.GetComponent<EnemyCombatStats>();
-        if (stats == null)
-            stats = enemy.AddComponent<EnemyCombatStats>();
-        stats.SaveKind = EnemySaveKind;
-
-        if (enemyPrefab == null)
-            stats.Configure(baseEnemyHealth + healthGrowth, baseEnemyAttack);
-        else
-            stats.AddSpawnGrowth(healthGrowth);
-
-        if (enemy.GetComponent<EnemyAI>() == null)
-            enemy.AddComponent<EnemyAI>();
+        var stats = enemy.GetComponent<EnemyCombatStats>() ?? enemy.AddComponent<EnemyCombatStats>();
+        stats.SaveKind = prefab.name;
+        if (!enemy.GetComponent<EnemyAI>()) enemy.AddComponent<EnemyAI>();
+        return stats;
     }
-
-    private GameObject CreateDefaultEnemy(Vector3 position)
-    {
-        var enemy = new GameObject("Enemy");
-        enemy.transform.SetParent(enemyParent, false);
-        enemy.transform.position = position;
-
-        var renderer = enemy.AddComponent<SpriteRenderer>();
-        renderer.sprite = CreateSolidSprite(new Color(0.75f, 0.12f, 0.12f, 1f));
-        renderer.sortingOrder = 50;
-
-        enemy.AddComponent<BoxCollider>();
-        enemy.transform.localScale = new Vector3(0.9f, 1.2f, 1f);
-
-        var labelObject = new GameObject("EnemyLabel");
-        labelObject.transform.SetParent(enemy.transform, false);
-        labelObject.transform.localPosition = new Vector3(0f, -0.75f, -0.05f);
-
-        var label = labelObject.AddComponent<TMPro.TextMeshPro>();
-        label.text = "Enemy";
-        label.fontSize = 2.6f;
-        label.alignment = TMPro.TextAlignmentOptions.Center;
-        label.color = Color.white;
-        label.rectTransform.sizeDelta = new Vector2(3f, 0.7f);
-        label.GetComponent<Renderer>().sortingOrder = 60;
-
-        return enemy;
-    }
-
-    private static Sprite CreateSolidSprite(Color color)
-    {
-        var texture = new Texture2D(1, 1);
-        texture.SetPixel(0, 0, color);
-        texture.Apply();
-
-        return Sprite.Create(
-            texture,
-            new Rect(0f, 0f, 1f, 1f),
-            new Vector2(0.5f, 0.5f),
-            1f);
-    }
-
 }

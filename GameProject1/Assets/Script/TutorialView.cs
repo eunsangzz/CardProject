@@ -28,7 +28,7 @@ public sealed class TutorialView : MonoBehaviour
         var scaler = host.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         return host.AddComponent<TutorialView>();
     }
 
@@ -43,14 +43,15 @@ public sealed class TutorialView : MonoBehaviour
 
         RectTransform panel = Box("Lesson", _root, new Color(0.09f, 0.10f, 0.12f, 0.97f));
         panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one;
-        panel.anchoredPosition = new Vector2(-20, -126);
+        panel.anchoredPosition = new Vector2(-20, -144);
         panel.sizeDelta = new Vector2(380, 450);
+        PixelUITheme.Current.Frame(panel);
         _panel = panel.gameObject;
         _progress = Text("Progress", panel, 14, new Color(1f, 0.75f, 0.30f));
         Place(_progress.rectTransform, 20, 16, 340, 22);
         _title = Text("Title", panel, 24, Color.white);
         Place(_title.rectTransform, 20, 48, 340, 60);
-        _body = Text("Body", panel, 18, new Color(0.88f, 0.90f, 0.94f));
+        _body = Text("Body", panel, 18, PixelUITheme.Ink);
         _body.enableAutoSizing = true;
         _body.fontSizeMin = 15;
         _body.fontSizeMax = 18;
@@ -174,18 +175,19 @@ public sealed class TutorialView : MonoBehaviour
     {
         var panel = Box("GameMenu", _root, new Color(0.09f, 0.10f, 0.12f, 1));
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
-        panel.sizeDelta = new Vector2(400, 410);
+        panel.sizeDelta = new Vector2(400, 362);
+        PixelUITheme.Current.Frame(panel);
         _menu = panel.gameObject;
-        var title = Text("Title", panel, 24, Color.white);
+        var title = Text("Title", panel, 24, PixelUITheme.Gold);
         title.text = "게임 메뉴";
-        Place(title.rectTransform, 24, 20, 312, 38);
-        string[] labels = { "계속하기", "저장", "저장 후 시작 화면", "새 게임", "안내와 함께 새 게임" };
+        Place(title.rectTransform, 24, 20, 352, 38);
+        string[] labels = { "계속하기", "저장", "저장 후 시작 화면", "새 게임", "튜토리얼부터" };
         Action[] actions = { CloseMenu, () => GameSaveController.Instance?.SaveThen(() => SaveMenuOverlay.UpdateStatus(GameSaveController.Status)),
             GameSessionLauncher.ReturnToMenu, () => GameSessionLauncher.StartNewGame(false), () => GameSessionLauncher.StartNewGame(true) };
         for (int i = 0; i < labels.Length; i++)
         {
             var button = Button("Action" + i, panel, labels[i], actions[i]);
-            Place(button.GetComponent<RectTransform>(), 24, 74 + 50 * i, 312, 40);
+            Place(button.GetComponent<RectTransform>(), 24, 74 + 54 * i, 352, 44);
         }
         _menu.SetActive(false);
     }
@@ -240,6 +242,7 @@ public sealed class TutorialView : MonoBehaviour
         text.text = label;
         text.alignment = TextAlignmentOptions.Center;
         Stretch(text.rectTransform);
+        PixelUITheme.Current.Style(button, name == "Confirm" || name == "Action0");
         return button;
     }
     private static void Stretch(RectTransform rect)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
 
 [RequireComponent(typeof(Collider))]
 public class MouseDrag : MonoBehaviour
@@ -27,8 +28,7 @@ public class MouseDrag : MonoBehaviour
 
     private readonly List<Transform> _draggedTransforms = new List<Transform>();
     private readonly List<Vector3> _dragStartPositions = new List<Vector3>();
-    private readonly List<RendererSortingState> _rendererSortingStates =
-        new List<RendererSortingState>();
+    private readonly List<(SortingGroup group, int order)> _faceOrders = new();
     private readonly List<CanvasSortingState> _canvasSortingStates =
         new List<CanvasSortingState>();
 
@@ -117,14 +117,40 @@ public class MouseDrag : MonoBehaviour
             return;
 
         _dragging = false;
-        CardStackService.TryMergeWithMatchingCard(gameObject);
         RestoreDraggedCardsSortingOrder();
+        if (TryDropEquipment())
+        {
+            HideShadow();
+            return;
+        }
+        CardStackService.TryMergeWithMatchingCard(gameObject);
         RecordStackMove();
 
         if (shadowHideOnRelease)
             HideShadow();
         else
             UpdateShadowPosition();
+    }
+
+    private bool TryDropEquipment()
+    {
+        if (((Vector2)(transform.position - _primaryDragStartPosition)).sqrMagnitude <= 0.0001f ||
+            !TryGetComponent<CardIdentity>(out var identity) || !EndingCatalog.IsEquipment(identity.cardId))
+            return false;
+
+        var target = CardStackService.FindDropTarget(gameObject, true);
+        if (!target || !target.TryGetComponent<ResidentCombatStats>(out var resident))
+            return false;
+
+        // Restore the pile before detaching the selected card. Rejected drops also stay here.
+        MoveStack(Vector3.zero);
+        if (DayNightManager.Instance?.IsSelling == true ||
+            (blockWhenPointerOverUI && EventSystem.current && EventSystem.current.IsPointerOverGameObject()))
+            return true;
+
+        if (EndingInventory.TryUseCard(gameObject, resident, out _))
+            FindObjectOfType<UImanager>()?.ShowCardInfo(target);
+        return true;
     }
 
     private void Update()
@@ -253,14 +279,11 @@ public class MouseDrag : MonoBehaviour
             Transform cardTransform = _draggedTransforms[i];
             if (cardTransform == null) continue;
 
-            Renderer[] renderers = cardTransform.GetComponentsInChildren<Renderer>(true);
-            for (int r = 0; r < renderers.Length; r++)
+            var face = cardTransform.GetComponentInChildren<SortingGroup>();
+            if (face)
             {
-                Renderer renderer = renderers[r];
-                _rendererSortingStates.Add(new RendererSortingState(
-                    renderer,
-                    renderer.sortingOrder));
-                renderer.sortingOrder += dragSortingOrderBoost;
+                _faceOrders.Add((face, face.sortingOrder));
+                face.sortingOrder += dragSortingOrderBoost;
             }
 
             Canvas[] canvases = cardTransform.GetComponentsInChildren<Canvas>(true);
@@ -279,12 +302,8 @@ public class MouseDrag : MonoBehaviour
 
     private void RestoreDraggedCardsSortingOrder()
     {
-        for (int i = 0; i < _rendererSortingStates.Count; i++)
-        {
-            RendererSortingState state = _rendererSortingStates[i];
-            if (state.Renderer != null)
-                state.Renderer.sortingOrder = state.SortingOrder;
-        }
+        foreach (var (face, order) in _faceOrders)
+            if (face) face.sortingOrder = order;
 
         for (int i = 0; i < _canvasSortingStates.Count; i++)
         {
@@ -295,7 +314,7 @@ public class MouseDrag : MonoBehaviour
             state.Canvas.sortingOrder = state.SortingOrder;
         }
 
-        _rendererSortingStates.Clear();
+        _faceOrders.Clear();
         _canvasSortingStates.Clear();
     }
 
@@ -347,18 +366,6 @@ public class MouseDrag : MonoBehaviour
         RestoreDraggedCardsSortingOrder();
         if (_shadowInstance != null)
             _shadowInstance.SetActive(false);
-    }
-
-    private readonly struct RendererSortingState
-    {
-        public readonly Renderer Renderer;
-        public readonly int SortingOrder;
-
-        public RendererSortingState(Renderer renderer, int sortingOrder)
-        {
-            Renderer = renderer;
-            SortingOrder = sortingOrder;
-        }
     }
 
     private readonly struct CanvasSortingState

@@ -32,6 +32,7 @@ public class GameData
     public int gold;
     public int CardCount;
     public int CardLimit;
+    public int WarehouseBonus;
     public int PlayerCount;
     public int EnemyCount;
     public int WoodSwordCount;

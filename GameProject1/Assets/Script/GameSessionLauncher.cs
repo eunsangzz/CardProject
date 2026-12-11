@@ -8,7 +8,7 @@ public static class GameSessionLauncher
     private static bool _forceTutorial;
     public static void StartNewGame(bool withTutorial)
     {
-        if (GameSaveController.Store.Exists)
+        if (GameSaveController.HasAnySave)
         {
             SaveMenuOverlay.Confirm("새 게임을 시작하면 기존 진행을 덮어씁니다.", () => BeginNew(withTutorial));
             return;
@@ -24,6 +24,11 @@ public static class GameSessionLauncher
     public static void ContinueGame()
     {
         if (GameSaveController.PrepareContinue()) SceneManager.LoadScene(PlayScene);
+        else SaveMenuOverlay.ShowMessage(GameSaveController.Status);
+    }
+    public static void RetryFinalBattle()
+    {
+        if (GameSaveController.PrepareFinalRetry()) SceneManager.LoadScene(PlayScene);
         else SaveMenuOverlay.ShowMessage(GameSaveController.Status);
     }
     public static bool ConsumeTutorialRequest()

@@ -9,6 +9,8 @@ public class CommandManager : MonoBehaviour
 
     public bool CanUndo => undoStack.Count > 0;
     public bool CanRedo => redoStack.Count > 0;
+
+#if UNITY_EDITOR
     public int UndoCount => undoStack.Count;
     public int RedoCount => redoStack.Count;
 
@@ -21,6 +23,7 @@ public class CommandManager : MonoBehaviour
             return $"Undo: {undoStack.Count} ({nextUndo}) / Redo: {redoStack.Count} ({nextRedo})";
         }
     }
+#endif
 
     public void Do(ICommand command)
     {

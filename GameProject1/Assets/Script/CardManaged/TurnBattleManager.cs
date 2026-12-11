@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public class TurnBattleManager : MonoBehaviour
 {
@@ -12,7 +13,7 @@ public class TurnBattleManager : MonoBehaviour
     private static TurnBattleManager _instance;
 
     [SerializeField] private float cardSpacing = 1.65f;
-    [SerializeField] private float rowDistance = 1.9f;
+    [SerializeField] private float rowDistance = 2.22f;
     [SerializeField] private float attackMoveDuration = 0.18f;
     [SerializeField] private float knockbackDistance = 0.25f;
     [SerializeField] private float turnDelay = 0.35f;
@@ -90,9 +91,8 @@ public class TurnBattleManager : MonoBehaviour
             residents = residents.Select(r => r.GetComponent<CardIdentity>().UniqueId).ToList(),
             enemies = enemies.Select(e => e.SaveId).ToList() };
         IsBattleRunning = true;
-        ArrangeForBattle(residents, enemies);
-        ResetResidentArmorForBattle(residents);
         SetResidentDragging(residents, false);
+        ArrangeForBattle(residents, enemies);
         GameSaveController.RequestSave();
     }
     private ResidentCombatStats Resident(string id) => GetLivingResidents().Find(r => r.GetComponent<CardIdentity>().UniqueId == id);
@@ -108,7 +108,10 @@ public class TurnBattleManager : MonoBehaviour
         if (attacker != null) _attackerOrigin = attacker.position;
         if (target != null) _targetOrigin = target.position;
     }
-    private void Update()
+    private void Update() => Tick(Time.deltaTime, true);
+
+    // The same turn state machine can advance without presentation for deterministic balance checks.
+    internal void Tick(float elapsed, bool present)
     {
         if (!IsBattleRunning) return;
         if (GameplayAccess.IsGameOver) { EndBattle(GetLivingEnemies()); return; }
@@ -134,7 +137,7 @@ public class TurnBattleManager : MonoBehaviour
             {
                 var target = residents[GameplayRandom.Range(0, residents.Count)];
                 _state.target = target.GetComponent<CardIdentity>().UniqueId;
-                _state.damage = Enemy(_state.attacker).AttackPower;
+                _state.damage = Enemy(_state.attacker).NextAttackDamage();
             }
             else
             {
@@ -147,11 +150,11 @@ public class TurnBattleManager : MonoBehaviour
             GameSaveController.RequestSave();
             return;
         }
-        _state.remaining = Mathf.Max(0, _state.remaining - Time.deltaTime);
+        _state.remaining = Mathf.Max(0, _state.remaining - elapsed);
         var actor = Actor(_state.attacker);
-        if (actor != null && _state.stage == 1)
+        if (present && actor != null && _state.stage == 1)
             actor.position = Vector3.Lerp(_attackerOrigin, _targetOrigin, 0.65f * (1 - _state.remaining / attackMoveDuration));
-        if (_state.stage == 2)
+        if (present && _state.stage == 2)
         {
             float progress = 1 - _state.remaining / attackMoveDuration;
             if (actor != null) actor.position = Vector3.Lerp(Vector3.Lerp(_attackerOrigin, _targetOrigin, 0.65f), _attackerOrigin, progress);
@@ -169,7 +172,7 @@ public class TurnBattleManager : MonoBehaviour
                 var target = Actor(_state.target);
                 if (_state.enemyTurn) Resident(_state.target)?.TakeDamage(_state.damage);
                 else Enemy(_state.target)?.TakeDamage(_state.damage);
-                if (target != null) ShowDamagePopup(target, _state.damage);
+                if (present && target != null) ShowDamagePopup(target, _state.damage);
             }
             RemoveDeadEnemies(enemies); RemoveDeadResidents(residents);
             GameSaveController.RequestSave();
@@ -210,18 +213,8 @@ public class TurnBattleManager : MonoBehaviour
             Transform card = stats[i].transform;
             card.position = new Vector3(startX + cardSpacing * i, rowCenter.y, card.position.z);
 
-            Renderer[] renderers = card.GetComponentsInChildren<Renderer>(true);
-            for (int r = 0; r < renderers.Length; r++)
-                renderers[r].sortingOrder = 30 + i;
-        }
-    }
-
-    private static void ResetResidentArmorForBattle(List<ResidentCombatStats> residents)
-    {
-        for (int i = 0; i < residents.Count; i++)
-        {
-            if (residents[i] != null && !residents[i].IsDead)
-                residents[i].ResetArmorForBattle();
+            var face = card.GetComponentInChildren<SortingGroup>();
+            if (face) face.sortingOrder = 30 + i;
         }
     }
 
@@ -401,6 +394,7 @@ public class TurnBattleManager : MonoBehaviour
             if (enemy == null || !enemy.IsDead) continue;
 
             enemies.RemoveAt(i);
+            FinalBattleController.Ensure().State.enemiesDefeated++;
             GameData gd = DataController.instance.gameData;
             gd.EnemyCount = Mathf.Max(0, gd.EnemyCount - 1);
             Destroy(enemy.gameObject);
@@ -461,6 +455,11 @@ public class TurnBattleManager : MonoBehaviour
                 : null;
             if (drag != null)
                 drag.enabled = enabled;
+            if (enabled && residents[i] != null)
+            {
+                var face = residents[i].GetComponentInChildren<SortingGroup>();
+                if (face) face.sortingOrder = 0;
+            }
         }
     }
 }
