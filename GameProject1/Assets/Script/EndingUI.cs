@@ -5,7 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// A single workshop/expedition surface; all buttons call the same guarded gameplay APIs as tests.
+// Workshop recipes are reference-only. Jobs start on the board.
 public sealed class EndingUI : MonoBehaviour
 {
     private RectTransform _canvas, _panel, _body;
@@ -51,7 +51,7 @@ public sealed class EndingUI : MonoBehaviour
         _panel.anchorMin = _panel.anchorMax = _panel.pivot = Vector2.one * .5f; _panel.sizeDelta = new Vector2(1180, 860);
         PixelUITheme.Current.Frame(_panel, 1f);
         _heading = Label(_panel, "마을 공방", 30, 32, 24, 1000, 50);
-        string[] tabs = { "건설", "생산 · 장비 제작", "주민 장비 · 치료", "방어구 수리", "봉화대 · 최종전" };
+        string[] tabs = { "건설 도감", "생산 · 장비 도감", "주민 장비 · 치료", "방어구 수리", "봉화대 · 최종전" };
         for (int i = 0; i < tabs.Length; i++) { int page = i; _tabs[i] = Button(_panel, tabs[i], 32 + i * 225, 90, 215, 46, () => Open(page)); }
         Button(_panel, "닫기", 1040, 25, 108, 44, Close);
         _body = Panel(_panel, "Content", new Color(.09f,.14f,.15f)); Place(_body, 32, 154, 1116, 614);
@@ -68,6 +68,12 @@ public sealed class EndingUI : MonoBehaviour
             return;
         }
         var final = FinalBattleController.Ensure();
+        if (DayNightManager.Instance && DayNightManager.Instance.IsNightRoutineRunning)
+        {
+            _backdrop.SetActive(false);
+            _entry.interactable = false;
+            return;
+        }
         if (final.State.phase != _lastPhase) {
             _lastPhase = final.State.phase;
             if (_lastPhase == FinalBattlePhase.Intermission || _lastPhase == FinalBattlePhase.Defeated || (_lastPhase == FinalBattlePhase.Completed && !final.State.endingSeen)) Open(_lastPhase == FinalBattlePhase.Intermission ? 2 : 4);
@@ -114,20 +120,26 @@ public sealed class EndingUI : MonoBehaviour
     }
     private void Recipes(bool buildings)
     {
-        var recipes = EndingCatalog.Recipes.Where(r => r.IsBuilding == buildings).ToArray();
+        var recipes = EndingCatalog.StackRecipes.Where(r => r.IsBuilding == buildings).ToArray();
         var content = ScrollContent(recipes.Length * 100 + 70);
-        Label(content, buildings ? "지원 건물은 선택입니다. 봉화대만 최종전 진입에 필요합니다." : "같은 작업장은 한 번에 하나의 작업을 진행합니다. 작업 카드의 취소 버튼으로 중단할 수 있습니다.", 18, 20, 8, 1040, 45);
-        for (int i=0; i<recipes.Length; i++) {
-            var r=recipes[i]; float y=65+i*100;
-            var gear=EquipmentCatalog.Find(r.Output);
-            var title=Label(content, EndingCatalog.Name(r.Output),22,20,y,800,32);
-            Label(content,r.Description+(r.Station.HasValue?" · "+EndingCatalog.Name(r.Station.Value):""),17,20,y+34,810,52);
-            var action=Button(content,"제작",854,y,210,76,()=>{ if(!EndingInventory.TryStart(r,out var reason)) _message.text=reason; else _message.text=EndingCatalog.Name(r.Output)+" 작업을 시작했습니다."; });
-            _bindings.Add(()=>{ bool available=EndingInventory.CanStart(r,out var reason); action.interactable=available;
-                action.GetComponentInChildren<TextMeshProUGUI>().text=available?"제작 시작":reason;
-                title.text=EndingCatalog.Name(r.Output)+"  · 보유 "+EndingInventory.Count(r.Output)+(gear == null ? "" : "  · "+gear.Effect); });
+        Label(content, "맵에서 작업장과 재료를 모은 뒤 주민을 올리세요. 결과가 여러 개면 원하는 카드를 고르세요.",
+            19, 20, 8, 1040, 45).color = PixelUITheme.Gold;
+        for (int i = 0; i < recipes.Length; i++)
+        {
+            var recipe = recipes[i];
+            float y = 65 + i * 100;
+            var gear = EquipmentCatalog.Find(recipe.Output);
+            var title = Label(content, "", 22, 20, y, 1040, 32);
+            title.color = PixelUITheme.Gold;
+            string detail = recipe.Description;
+            if (recipe.UnlockHint.Length > 0) detail += " · " + recipe.UnlockHint;
+            Label(content, detail, 18, 20, y + 33, 1040, 56);
+            _bindings.Add(() => title.text = EndingCatalog.Name(recipe.Output) +
+                "  ·  보유 " + EndingInventory.Count(recipe.Output) + (gear == null ? "" : "  ·  " + gear.Effect));
         }
+        _message.text = "작업 중인 카드 우클릭으로 취소할 수 있습니다. 이미 생산물이 나온 작업은 취소할 수 없습니다.";
     }
+
     private void Residents()
     {
         var residents=EndingInventory.Cards(CardId.Player).Select(c=>c.GetComponent<ResidentCombatStats>()).Where(r=>r!=null&&!r.IsDead).ToArray();
@@ -269,7 +281,6 @@ public sealed class EndingUI : MonoBehaviour
         var start=Button(_body,"최종전 시작",30,450,500,60,()=>{if(!final.TryStart(out var reason))_message.text=reason;else _backdrop.SetActive(false);});
         _bindings.Add(()=>{start.interactable=final.CanStart(out var reason);if(!start.interactable)_message.text=reason;});
         Button(_body,"주민 준비 확인",560,450,500,60,()=>Open(2));
-        Button(_body,"상점 업그레이드",30,530,500,52,()=>{_message.text=EndingInventory.TryUpgradeShop()?"상점 업그레이드 완료":"1단계 30골드 · 2단계 60골드가 필요합니다.";});
     }
     private void ConfirmRetry() => SaveMenuOverlay.Confirm("현재 최종전 진행을 포기하고 출전 전 저장으로 돌아갑니다.",GameSessionLauncher.RetryFinalBattle,"전투 전으로");
     private RectTransform Panel(Transform parent,string name,Color color)

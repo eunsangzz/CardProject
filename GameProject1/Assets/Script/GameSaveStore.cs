@@ -84,6 +84,7 @@ public sealed class GameSaveStore
         if (string.IsNullOrEmpty(data.runId) || data.economy == null || data.day == null || data.battle == null ||
             data.cards == null || data.enemies == null || data.stacks == null || data.works == null ||
             data.economy.gold < 0 || data.economy.Day < 0 || !Finite(data.day.remaining) || data.day.remaining < 0 ||
+            !Enum.IsDefined(typeof(MerchantRequestStage), data.economy.merchantRequest) ||
             data.economy.CardLimit < 0 || data.economy.storeUpgrade < 0 || data.savedUtcTicks < DateTime.MinValue.Ticks ||
             data.savedUtcTicks > DateTime.MaxValue.Ticks || data.defeated != (data.day.phase == GamePhase.GameOver) ||
             double.IsNaN(data.elapsedSeconds) || double.IsInfinity(data.elapsedSeconds) || data.elapsedSeconds < 0 ||
@@ -124,7 +125,17 @@ public sealed class GameSaveStore
                 work.outputs.Any(c => !Enum.IsDefined(typeof(CardId), c)))
                 throw new InvalidDataException("작업 검사 실패");
             WorkExecution.ValidateDefinition(work);
-            var expansion = EndingCatalog.Find(work.action);
+            var kind = CardCommandRegistry.HarvestTarget(work.action);
+            if (kind.HasValue || work.queuedTargets?.Count > 0)
+            {
+                if (!kind.HasValue || work.materials.Count != 0 || work.canCancel ||
+                    !data.cards.Any(c => c.id == work.target && c.kind == kind.Value))
+                    throw new InvalidDataException("연속 채집 대상 검사 실패");
+                foreach (string id in work.queuedTargets ?? Enumerable.Empty<string>())
+                    if (!reserved.Add(id) || !data.cards.Any(c => c.id == id && c.kind == kind.Value))
+                        throw new InvalidDataException("연속 채집 대기 카드 검사 실패");
+            }
+            var expansion = EndingCatalog.FindForSavedWork(work.action);
             if (expansion != null) {
                 var actual = work.materials.Select(id => data.cards.FirstOrDefault(c => c.id == id)).ToArray();
                 if (actual.Any(c => c == null) || actual.Length != expansion.Materials.Values.Sum() ||

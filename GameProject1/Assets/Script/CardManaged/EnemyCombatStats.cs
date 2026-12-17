@@ -38,6 +38,7 @@ public class EnemyCombatStats : MonoBehaviour
 
     private void Awake()
     {
+        transform.localScale *= CardSpawner.CardScale;
         maxHealth = Mathf.Max(1, maxHealth);
         attackPower = Mathf.Max(1, attackPower);
         currentHealth = maxHealth;

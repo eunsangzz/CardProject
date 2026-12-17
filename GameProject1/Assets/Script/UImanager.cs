@@ -73,24 +73,23 @@ public class UImanager : MonoBehaviour
     [SerializeField] private DayNightManager dayNight;
     [SerializeField] private CardManager cardManager;
 
-    // [CHANGED] CardInfo/Skill 딕셔너리
+    // Card details for the selected board card.
     private readonly Dictionary<CardId, (string displayName, string desc)> _cardInfoMap
         = new Dictionary<CardId, (string, string)>();
-
-    private readonly Dictionary<CardId, GameObject> _skillButtonMap
-        = new Dictionary<CardId, GameObject>();
-
-    private GameObject[] _allSkillButtons;
 
     private bool _started;
 
     private void Start()
     {
         HideLegacyTutorial();
+        SetActiveIfExists(SellBtn, false);
+        SetActiveIfExists(buyBtn, false);
+        SetActiveIfExists(StoreUpBtn, false);
+        SetActiveIfExists(SellUi, false);
         LayoutCardInfo();
         SetActiveIfExists(cardInfoUi, false);
         InitCardInfoMap();
-        InitSkillButtonMap();
+        SetActiveIfExists(cardSkillUi, false);
         if (cardManager == null) cardManager = FindObjectOfType<CardManager>();
         if (dayNight == null) dayNight = DayNightManager.Instance;
         _started = true;
@@ -102,7 +101,6 @@ public class UImanager : MonoBehaviour
     {
         if (dayNight == null) return;
         dayNight.OnPhaseChanged -= ApplyPhase;
-        dayNight.OnSellingChanged -= ApplySelling;
     }
 
     private void BindState()
@@ -110,22 +108,14 @@ public class UImanager : MonoBehaviour
         if (dayNight == null) dayNight = DayNightManager.Instance;
         if (dayNight == null) return;
         dayNight.OnPhaseChanged -= ApplyPhase;
-        dayNight.OnSellingChanged -= ApplySelling;
         dayNight.OnPhaseChanged += ApplyPhase;
-        dayNight.OnSellingChanged += ApplySelling;
         ApplyPhase(dayNight.Phase);
-        ApplySelling(dayNight.IsSelling);
     }
-
-    private void ApplySelling(bool selling) => SetActiveIfExists(SellUi, selling);
 
     private void ApplyPhase(GamePhase phase)
     {
         bool daytime = phase == GamePhase.Daytime;
-        SetActiveIfExists(SellBtn, daytime);
-        SetActiveIfExists(buyBtn, daytime);
         SetActiveIfExists(craftUiBtn, daytime);
-        SetActiveIfExists(StoreUpBtn, daytime && DataController.instance.gameData.storeUpgrade == 0);
         SetActiveIfExists(GameOverMessage, phase == GamePhase.GameOver);
         if (!daytime)
         {
@@ -135,7 +125,6 @@ public class UImanager : MonoBehaviour
             SetActiveIfExists(cardSkillUi, false);
         }
         if (phase == GamePhase.GameOver) HideLegacyTutorial();
-        ApplySelling(dayNight != null && dayNight.IsSelling);
     }
 
     private void HideLegacyTutorial()
@@ -152,15 +141,12 @@ public class UImanager : MonoBehaviour
         SetActiveIfExists(GameClearMessage, false);
         if (!gd.Skill) SetActiveIfExists(cardSkillUi, false);
         CardInfo();
-        CardSkillUI();
     }
 
     // ===== UI 버튼들 =====
     public void CraftUiBtn()
     {
         if (!GameplayAccess.CanStartDayAction) return;
-        var gd = DataController.instance.gameData;
-
         SetActiveIfExists(craftUi, false);
         SetActiveIfExists(craftListUi, false);
 
@@ -221,13 +207,6 @@ public class UImanager : MonoBehaviour
         return hitObj != null;
     }
 
-    private void HideAllSkillButtons()
-    {
-        if (_allSkillButtons == null) return;
-        for (int i = 0; i < _allSkillButtons.Length; i++)
-            SetActiveIfExists(_allSkillButtons[i], false);
-    }
-
     private void LayoutCardInfo()
     {
         if (cardInfoUi == null) return;
@@ -260,10 +239,11 @@ public class UImanager : MonoBehaviour
         _cardInfoMap.Clear();
 
         _cardInfoMap[CardId.Wood] = ("목재", "가장 기본재료 나무를 벌목해 얻는다. 여러가지 제작품에 재료로 사용가능하다.");
-        _cardInfoMap[CardId.Stone] = ("석재", "가장 기본재료 암석을 채광해 얻는다. 여러가지 제작품에 재료로 사용가능하다.");
+        _cardInfoMap[CardId.Stone] = ("돌", "가장 기본재료 암석을 채광해 얻는다. 여러가지 제작품에 재료로 사용가능하다.");
         _cardInfoMap[CardId.Tree] = ("나무", "벌목하면 목재를 얻을 수 있다. 지금은 아무것도 아니지");
-        _cardInfoMap[CardId.Rock] = ("암석", "채광하면 석재를 얻을 수 있다. 지금은 너무 무겁지");
-        _cardInfoMap[CardId.House] = ("집", "카드의 한도를 늘려준다. 플레이어의 수를 늘릴수있다.");
+        _cardInfoMap[CardId.Rock] = ("바위", "주민을 올리면 돌 2개를 얻습니다.");
+        _cardInfoMap[CardId.House] = ("집", $"주민 2명을 올리면 {GuideCommands["House"].GoldCost}골드를 쓰고 {CommandTime("House")} 뒤 주민 1명이 늘어납니다.");
+        _cardInfoMap[CardId.Warehouse] = ("창고", "한 채마다 카드 한도가 15장 늘고 맵이 넓어집니다. 최대 3채까지 적용됩니다.");
 
         _cardInfoMap[CardId.BananaTree] = ("바나나나무", "채집을 하면 바나나를 얻을 수 있다.");
         _cardInfoMap[CardId.Banana] = ("바나나", "기본음식 그냥도 먹을 수 있지만 요리해서 먹으면 더욱 배부르다.");
@@ -276,7 +256,15 @@ public class UImanager : MonoBehaviour
         _cardInfoMap[CardId.Branch] = ("나뭇가지", "목재를 손질해 얻은 나뭇가지\n화로의 연료로 사용한다.");
 
         _cardInfoMap[CardId.Forge] = ("용광로", "철과 금을 제련할 수 있다.");
-        _cardInfoMap[CardId.Mine] = ("벽돌공장", "돌을 가공해 벽돌을 만드는 공장");
+        _cardInfoMap[CardId.Mine] = ("벽돌공장", $"돌 2장과 주민을 올리면 {CommandTime("Mine")} 뒤 벽돌 1개를 만듭니다. 1골드 이상 보유해야 합니다.");
+        _cardInfoMap[CardId.IronVein] = ("철광맥", $"주민이 {CommandTime("IronVein")} 동안 철광석 3개를 캡니다. 같은 광맥을 겹쳐 연속 채집할 수 있습니다.");
+        _cardInfoMap[CardId.GoldVein] = ("금광맥", $"주민이 {CommandTime("GoldVein")} 동안 금광석 2개를 캡니다. 같은 광맥을 겹쳐 연속 채집할 수 있습니다.");
+        _cardInfoMap[CardId.LoggingCamp] = ("벌목장", $"주민을 올리면 {EndingCatalog.Find("Expansion:Logging").Duration:0}초마다 목재 1장을 생산합니다. 주민을 끌어내면 멈춥니다.");
+        _cardInfoMap[CardId.Quarry] = ("채석장", $"주민을 올리면 {EndingCatalog.Find("Expansion:Quarrying").Duration:0}초마다 돌 1장을 생산합니다. 주민을 끌어내면 멈춥니다.");
+        _cardInfoMap[CardId.Kitchen] = ("주방", $"곡물 2장과 주민을 올리면 {EndingCatalog.Find("Expansion:Bread").Timing} 동안 빵 3개를 만듭니다.");
+        _cardInfoMap[CardId.Farm] = ("농장", "주민을 올린 뒤 곡물이나 약초를 고르세요.");
+        _cardInfoMap[CardId.CharcoalKiln] = ("숯가마", "목재 2장과 주민을 올리면 숯 1개를 만듭니다.");
+        _cardInfoMap[CardId.Infirmary] = ("의무소", "약초 2장과 주민을 올리면 치료약 1개를 만듭니다.");
         _cardInfoMap[CardId.Timber] = ("제재소", "목재를 가공해 판자를 만드는 공장");
 
         _cardInfoMap[CardId.Gold] = ("금광석", "제련을 통해 빛나는 금괴로 만들 수 있다.");
@@ -287,6 +275,8 @@ public class UImanager : MonoBehaviour
 
         _cardInfoMap[CardId.Armory] = ("무기고", "무기와 전투 장비를 제작하고 보관하는 건물이다.");
         _cardInfoMap[CardId.Player] = ("주민", "마을에서 일하고 전투에 참여합니다.");
+        foreach (var pack in CardPackCatalog.All)
+            _cardInfoMap[pack.Id] = (pack.Title, $"클릭하면 카드 {pack.Count}장이 나옵니다.\n{pack.Contents}");
         foreach (var gear in EquipmentCatalog.All)
             _cardInfoMap[gear.Card] = (EndingCatalog.Name(gear.Card),
                 "주민 카드 위에 놓으면 장착됩니다.\n기존 장비는 카드로 돌아옵니다.");
@@ -303,6 +293,7 @@ public class UImanager : MonoBehaviour
             return;
         }
 
+        cardManager?.SetSelectedCard(touch);
         ShowCardInfo(touch);
     }
 
@@ -340,55 +331,11 @@ public class UImanager : MonoBehaviour
         }
     }
 
-    // ===== Skill UI =====
-    private void InitSkillButtonMap()
-    {
-        _skillButtonMap.Clear();
-
-        _skillButtonMap[CardId.Tree] = treeSkillBtn;
-        _skillButtonMap[CardId.Rock] = rockSkillBtn;
-        _skillButtonMap[CardId.BananaTree] = bananaTreeBtn;
-        _skillButtonMap[CardId.StrawBerryTree] = StrawBerryTreeBtn;
-        _skillButtonMap[CardId.Wood] = WoodSkillBtn;
-
-        _skillButtonMap[CardId.Timber] = TimberSkillBtn;
-        _skillButtonMap[CardId.Mine] = MineSkillBtn;
-        _skillButtonMap[CardId.House] = HouseSkillBtn;
-        _skillButtonMap[CardId.Forge] = ForgeSkillBtn;
-
-        _allSkillButtons = new[]
-        {
-            treeSkillBtn, rockSkillBtn, bananaTreeBtn, StrawBerryTreeBtn,
-            WoodSkillBtn, TimberSkillBtn, MineSkillBtn, HouseSkillBtn, ForgeSkillBtn
-        };
-
-        HideAllSkillButtons();
-    }
-
-    private void CardSkillUI()
-    {
-        if (!Input.GetMouseButtonDown(0)) return;
-        if ((dayNight != null && dayNight.IsSelling)) return;
-
-        if (!TryRaycastCardUnderMouse(out GameObject touch)) return;
-
-        if (!touch.TryGetComponent<CardIdentity>(out var ident)) return;
-
-        if (!_skillButtonMap.TryGetValue(ident.cardId, out GameObject buttonToShow))
-            return;
-
-        DataController.instance.gameData.Skill = true;
-        SetActiveIfExists(cardSkillUi, true);
-        cardManager?.SetSelectedCard(touch);
-
-        HideAllSkillButtons();
-        SetActiveIfExists(buttonToShow, true);
-    }
-
     // ===== 상점 업그레이드 =====
     public void StoreUpgrade()
     {
-        if (!EndingInventory.TryUpgradeShop()) SaveMenuOverlay.ShowMessage("상점 1단계는 30골드, 2단계는 60골드가 필요합니다.");
+        if (!EndingInventory.TryUpgradeShop())
+            SaveMenuOverlay.ShowMessage($"천막 상점은 {CardPurchasePolicy.UpgradeCost(0)}골드, 고급 상점은 {CardPurchasePolicy.UpgradeCost(1)}골드가 필요합니다.");
     }
 
     // ===== 씬/게임오버 =====
@@ -440,26 +387,14 @@ public class UImanager : MonoBehaviour
         var rect = root.GetComponent<RectTransform>();
         rect.SetParent(canvas.transform, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
-        rect.anchoredPosition = new Vector2(20, -90);
+        // The HUD scaler expands from 1920 × 1080. Leave the merchant deck visible.
+        rect.anchoredPosition = new Vector2(MerchantStall.Instance ? 276 : 20, -90);
         rect.sizeDelta = new Vector2(340, 904);
-        float available = ((RectTransform)canvas.transform).rect.height - 170f;
-        rect.localScale = Vector3.one * Mathf.Clamp(available / rect.sizeDelta.y, .5f, 1f);
-
         var listPanel = CreateRuntimePanel("RecipeCraftList", rect, new Vector2(340, 680), new Vector2(0, 112));
         var detailPanel = CreateRuntimePanel("RecipeDetail", rect, new Vector2(340, 212), new Vector2(0, -346));
         var title = CreateRuntimeText("RecipeTitle", listPanel.transform, "제작 레시피", 27,
             TextAlignmentOptions.MidlineLeft, PixelUITheme.Gold);
         SetStretch(title.rectTransform, 24, 64, 18, 614);
-
-        var standard = new GameObject("Village recipes", typeof(RectTransform)).GetComponent<RectTransform>();
-        standard.SetParent(listPanel.transform, false);
-        SetStretch(standard, 0, 0, 0, 0);
-        var armory = new GameObject("Armory recipes", typeof(RectTransform)).GetComponent<RectTransform>();
-        armory.SetParent(listPanel.transform, false);
-        SetStretch(armory, 0, 0, 0, 0);
-        CreateRecipeSectionHeader(standard, "중요", 26f);
-        var villageTab = RecipeTab(listPanel.transform, "기본 · 건설", -76);
-        var gearTab = RecipeTab(listPanel.transform, "장비", 76);
 
         TextMeshProUGUI detailText = CreateRuntimeText(
             "RecipeDetailText",
@@ -477,27 +412,37 @@ public class UImanager : MonoBehaviour
         Button closeButton = CreateSmallCloseButton(listPanel.transform);
         closeButton.onClick.AddListener(() => SetActiveIfExists(runtimeRecipeUi, false));
 
-        for (int i = 0; i < RecipeEntries.Length; i++)
-            CreateRecipeButton(standard, RecipeEntries[i], i, detailText);
-
-        var gearRecipes = EndingCatalog.Recipes.Where(r => r.Station == CardId.Armory)
-            .Select(r => new RecipeEntry(EndingCatalog.Name(r.Output),
-                "주민 1 + 무기고\n" + string.Join(" + ", r.Materials.Select(m => EndingCatalog.Name(m.Key) + " " + m.Value)),
-                EquipmentCatalog.Find(r.Output).Effect, $"{r.Duration:0}초")).ToArray();
-        for (int i = 0; i < gearRecipes.Length; i++)
-            CreateRecipeButton(armory, gearRecipes[i], i, detailText, true);
-
-        void SelectRecipes(bool equipment)
+        string[] categories = { "기본", "건설", "생산", "장비" };
+        var recipes = new[]
         {
-            standard.gameObject.SetActive(!equipment);
-            armory.gameObject.SetActive(equipment);
-            PixelUITheme.Current.SetAccent(villageTab, !equipment);
-            PixelUITheme.Current.SetAccent(gearTab, equipment);
-            ShowRecipeDetail(detailText, equipment ? gearRecipes[0] : RecipeEntries[0]);
+            RecipeEntries,
+            EndingCatalog.StackRecipes.Where(r => r.IsBuilding).Select(Describe).ToArray(),
+            EndingCatalog.Recipes.Where(r => !r.IsBuilding && r.Station != CardId.Armory).Select(Describe).ToArray(),
+            EndingCatalog.Recipes.Where(r => r.Station == CardId.Armory).Select(Describe).ToArray()
+        };
+        var pages = new RectTransform[categories.Length];
+        var tabs = new Button[categories.Length];
+        void SelectRecipes(int selected)
+        {
+            for (int i = 0; i < pages.Length; i++)
+            {
+                pages[i].gameObject.SetActive(i == selected);
+                PixelUITheme.Current.SetAccent(tabs[i], i == selected);
+            }
+            ShowRecipeDetail(detailText, recipes[selected][0]);
         }
-        villageTab.onClick.AddListener(() => SelectRecipes(false));
-        gearTab.onClick.AddListener(() => SelectRecipes(true));
-        SelectRecipes(false);
+        for (int i = 0; i < categories.Length; i++)
+        {
+            int page = i;
+            pages[i] = new GameObject(categories[i] + " recipes", typeof(RectTransform)).GetComponent<RectTransform>();
+            pages[i].SetParent(listPanel.transform, false);
+            SetStretch(pages[i], 0, 0, 0, 0);
+            tabs[i] = RecipeTab(listPanel.transform, categories[i], (i - 1.5f) * 76);
+            tabs[i].onClick.AddListener(() => SelectRecipes(page));
+            for (int j = 0; j < recipes[i].Length; j++)
+                CreateRecipeButton(pages[i], recipes[i][j], j, recipes[i].Length, detailText);
+        }
+        SelectRecipes(0);
 
         return root;
     }
@@ -564,23 +509,15 @@ public class UImanager : MonoBehaviour
         return text;
     }
 
-    private void CreateRecipeSectionHeader(Transform parent, string title, float y)
+    private static RecipeEntry Describe(EndingRecipe recipe)
     {
-        GameObject header = CreateRuntimePanel(
-            title + "Header",
-            parent,
-            new Vector2(300f, 34f),
-            new Vector2(0f, y),
-            inset: true);
-
-        TextMeshProUGUI label = CreateRuntimeText(
-            "Label",
-            header.transform,
-            title,
-            22f,
-            TextAlignmentOptions.MidlineLeft,
-            PixelUITheme.Gold);
-        SetStretch(label.rectTransform, 8f, 8f, 4f, 4f);
+        string name = EndingCatalog.Name(recipe.Output);
+        string inputs = recipe.Requirements;
+        if (recipe.UnlockHint.Length > 0) inputs += "\n" + recipe.UnlockHint;
+        var gear = EquipmentCatalog.Find(recipe.Output);
+        string title = recipe.IsContinuous ? name + " · 반복 생산" : name;
+        if (recipe.IsContinuous) inputs += "\n주민을 끌어내면 생산 중단";
+        return new RecipeEntry(title, inputs, gear?.Effect ?? $"{name} {recipe.Quantity}개", recipe.Timing);
     }
 
     private Button CreateSmallCloseButton(Transform parent)
@@ -606,7 +543,7 @@ public class UImanager : MonoBehaviour
 
     private Button RecipeTab(Transform parent, string title, float x)
     {
-        var tab = CreateRuntimePanel(title, parent, new Vector2(146, 42), new Vector2(x, 244));
+        var tab = CreateRuntimePanel(title, parent, new Vector2(70, 42), new Vector2(x, 244));
         var button = tab.AddComponent<Button>();
         button.targetGraphic = tab.GetComponent<Image>();
         var text = CreateRuntimeText("Label", tab.transform, title, 18, TextAlignmentOptions.Center, PixelUITheme.Ink);
@@ -619,8 +556,8 @@ public class UImanager : MonoBehaviour
         Transform parent,
         RecipeEntry recipe,
         int index,
-        TextMeshProUGUI detailText,
-        bool gear = false)
+        int count,
+        TextMeshProUGUI detailText)
     {
         GameObject buttonObject = new GameObject(
             recipe.Title + "Button",
@@ -634,8 +571,9 @@ public class UImanager : MonoBehaviour
         rect.anchorMin = new Vector2(0.5f, 1f);
         rect.anchorMax = new Vector2(0.5f, 1f);
         rect.pivot = new Vector2(0.5f, 1f);
-        rect.sizeDelta = new Vector2(300f, gear ? 50f : 28f);
-        rect.anchoredPosition = gear ? new Vector2(0, -134 - index * 58) : GetRecipeButtonPosition(index);
+        float step = Mathf.Min(48f, Mathf.Floor(530f / count));
+        rect.sizeDelta = new Vector2(300f, step - 5f);
+        rect.anchoredPosition = new Vector2(0, -130 - index * step);
 
         Button button = buttonObject.GetComponent<Button>();
         button.onClick.AddListener(() => ShowRecipeDetail(detailText, recipe));
@@ -652,14 +590,6 @@ public class UImanager : MonoBehaviour
             PixelUITheme.Ink);
         SetStretch(label.rectTransform, 12f, 12f, 0f, 0f);
         PixelUITheme.Current.Style(button);
-    }
-
-    private static Vector2 GetRecipeButtonPosition(int index)
-    {
-        if (index < 5)
-            return new Vector2(0f, -130f - (index * 32f));
-
-        return new Vector2(0f, -352f - ((index - 5) * 31f));
     }
 
     private static void AddEventTrigger(EventTrigger trigger, EventTriggerType type, UnityEngine.Events.UnityAction action)
@@ -728,22 +658,33 @@ public class UImanager : MonoBehaviour
         }
     }
 
+    private static readonly Dictionary<string, ICardCommand> GuideCommands = CardCommandRegistry.Bulid();
+
+    private static string CommandTime(string key) => $"{GuideCommands[key].Duration:0}초";
+
+    private static RecipeEntry BasicRecipe(string key, string inputs)
+    {
+        var command = GuideCommands[key];
+        string title = EndingCatalog.Name(command.Outputs[0]);
+        string result = command.Outputs.Count > 1 ? $"{title} {command.Outputs.Count}개" :
+            command.Outputs[0] == CardId.Player ? "주민 1명" : title;
+        if (command.GoldCost > 0) inputs += $"\n{command.GoldCost}골드 소모";
+        return new RecipeEntry(title, inputs, result, CommandTime(key));
+    }
+
     private static readonly RecipeEntry[] RecipeEntries =
     {
-        new RecipeEntry("목재", "주민 + 나무", "목재 2개", "4초"),
-        new RecipeEntry("석재", "주민 + 바위", "석재 2개", "4초"),
-        new RecipeEntry("나뭇가지", "주민 + 목재", "나뭇가지 3개", "6초"),
-        new RecipeEntry("바나나", "주민 + 바나나나무", "바나나 3개", "6초"),
-        new RecipeEntry("딸기", "주민 + 딸기나무", "딸기 3개", "6초"),
-        new RecipeEntry("광산", "주민 + 목재 1 + 석재 3", "광산", "15초"),
-        new RecipeEntry("제재소", "주민 + 목재 3 + 석재 1", "제재소", "15초"),
-        new RecipeEntry("용광로", "주민 + 나뭇가지 1 + 벽돌 2", "용광로", "30초"),
-        new RecipeEntry("집", "주민 + 판자 3 + 벽돌 3", "집", "60초"),
-        new RecipeEntry("무기고", "주민 + 벽돌 2 + 판자 2 + 철괴 1", "무기고", "45초"),
-        new RecipeEntry("판자", "주민 + 제재소 + 목재 2 + 나뭇가지 1\n골드 1 이상 필요", "판자", "5초"),
-        new RecipeEntry("벽돌", "주민 + 광산 + 석재 2\n골드 1 이상 필요", "벽돌", "5초"),
-        new RecipeEntry("철괴", "주민 + 용광로 + 목재 2 + 나뭇가지 2 + 철광석 1", "철괴", "5초"),
-        new RecipeEntry("금괴", "주민 + 용광로 + 목재 2 + 나뭇가지 1 + 금광석 1", "금괴", "5초"),
-        new RecipeEntry("주민", "주민 2 + 집\n골드 16 이상 필요, 15 소모", "주민 1명", "60초")
+        BasicRecipe("Tree", "주민 + 나무"),
+        BasicRecipe("Rock", "주민 + 바위"),
+        BasicRecipe("IronVein", "주민 + 철광맥\n천막 상점부터 광맥 획득"),
+        BasicRecipe("GoldVein", "주민 + 금광맥\n천막 상점부터 광맥 획득"),
+        BasicRecipe("Wood", "주민 + 목재"),
+        BasicRecipe("BananaTree", "주민 + 바나나나무"),
+        BasicRecipe("StrawBerryTree", "주민 + 딸기나무"),
+        BasicRecipe("Timber", "주민 + 제재소 + 목재 2 + 나뭇가지 1\n골드 1 이상 필요"),
+        BasicRecipe("Mine", "주민 + 벽돌공장 + 돌 2\n골드 1 이상 필요"),
+        BasicRecipe("ForgeIron", "주민 + 용광로 + 목재 2 + 나뭇가지 2 + 철광석 1"),
+        BasicRecipe("ForgeGold", "주민 + 용광로 + 목재 2 + 나뭇가지 1 + 금광석 1"),
+        BasicRecipe("House", "주민 2 + 집")
     };
 }

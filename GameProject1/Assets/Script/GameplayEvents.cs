@@ -7,6 +7,13 @@ public readonly struct TradeResult
     public TradeResult(CardId card, int goldChange) { Card = card; GoldChange = goldChange; }
 }
 
+public readonly struct PackResult
+{
+    public CardPack Pack { get; }
+    public System.Collections.Generic.IReadOnlyList<CardId> Cards { get; }
+    public PackResult(CardPack pack, CardId[] cards) { Pack = pack; Cards = cards; }
+}
+
 public readonly struct WorkResult
 {
     public string ActionId { get; }
@@ -41,6 +48,7 @@ public static class GameplayEvents
     public static int SessionVersion { get; private set; }
     public static void BeginSession() => SessionVersion++;
     public static event Action<TradeResult> Purchased;
+    public static event Action<PackResult> PackOpened;
     public static event Action<TradeResult> Sold;
     public static event Action<WorkResult> WorkCompleted;
     public static event Action<BattleResult> BattleFinished;
@@ -48,6 +56,7 @@ public static class GameplayEvents
     public static event Action<int> EnemiesSpawned;
     public static event Action SessionReset;
     public static void RaisePurchased(TradeResult result) => Publish(Purchased, result);
+    public static void RaisePackOpened(PackResult result) => Publish(PackOpened, result);
     public static void RaiseSold(TradeResult result) => Publish(Sold, result);
     public static void RaiseWorkCompleted(WorkResult result) => Publish(WorkCompleted, result);
     public static void RaiseBattleFinished(BattleResult result) => Publish(BattleFinished, result);

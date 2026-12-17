@@ -27,16 +27,18 @@ using System.Collections.Generic;
 {
     public int gold, Day, Stage, CardLimit, storeUpgrade, Boss1Hp, Boss2Hp;
     public int warehouseBonus;
+    public MerchantRequestStage merchantRequest;
     public bool BossStage, FirstNightEnemySpawned;
     public static SavedEconomy Capture(GameData data) => new SavedEconomy
     {
         warehouseBonus = data.WarehouseBonus, gold = data.gold, Day = data.Day, Stage = data.Stage, CardLimit = data.CardLimit,
-        storeUpgrade = data.storeUpgrade, Boss1Hp = data.Boss1Hp, Boss2Hp = data.Boss2Hp,
+        merchantRequest = data.merchantRequest, storeUpgrade = data.storeUpgrade, Boss1Hp = data.Boss1Hp, Boss2Hp = data.Boss2Hp,
         BossStage = data.BossStage, FirstNightEnemySpawned = data.FirstNightEnemySpawned
     };
     public GameData ToRuntime() => new GameData
     {
-        WarehouseBonus = warehouseBonus, gold = gold, Day = Day, Stage = Stage, CardLimit = CardLimit, storeUpgrade = storeUpgrade,
+        WarehouseBonus = warehouseBonus, gold = gold, Day = Day, Stage = Stage, CardLimit = CardLimit,
+        merchantRequest = merchantRequest, storeUpgrade = storeUpgrade,
         Boss1Hp = Boss1Hp, Boss2Hp = Boss2Hp, BossStage = BossStage,
         FirstNightEnemySpawned = FirstNightEnemySpawned
     };
@@ -58,6 +60,7 @@ using System.Collections.Generic;
     public string id, action, target;
     public List<string> residents = new List<string>();
     public List<string> materials = new List<string>();
+    public List<string> queuedTargets = new List<string>();
     public List<CardId> outputs = new List<CardId>();
     public int produced;
     public float remaining, duration, interval;

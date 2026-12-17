@@ -427,7 +427,7 @@ public class DayNightSystemTests
         var spawner = _host.AddComponent<CardSpawner>();
         var prefabs = new System.Collections.Generic.Dictionary<int, GameObject>();
         foreach (CardId id in new[] { CardId.Tree, CardId.BananaTree, CardId.Rock,
-            CardId.Wood, CardId.Stone, CardId.Banana, CardId.Timber })
+            CardId.Wood, CardId.Stone, CardId.Banana, CardId.Timber, CardId.ForestPack, CardId.StrawBerry })
         {
             var prefab = new GameObject(id.ToString());
             prefab.transform.SetParent(_host.transform);
@@ -462,8 +462,9 @@ public class DayNightSystemTests
             {
                 int goldBefore = _data.gold;
                 Assert.IsTrue(cards.TryBuyCard());
+                Assert.AreEqual(CardId.ForestPack, purchases[purchases.Count - 1].Card);
+                Assert.IsTrue(cards.TryOpenPack(FindCard(CardId.ForestPack)));
                 Assert.AreEqual(goldBefore - 3, _data.gold);
-                Assert.AreEqual(id, purchases[purchases.Count - 1].Card);
                 Assert.AreEqual(-3, purchases[purchases.Count - 1].GoldChange);
                 GameObject target = FindCard(id);
                 Assert.IsNotNull(target);
@@ -487,7 +488,7 @@ public class DayNightSystemTests
             Assert.AreEqual(4, sequence.Index);
             Assert.AreEqual(3, _data.WoodCard);
             Assert.AreEqual(2, _data.StoneCard);
-            Assert.AreEqual(3, _data.BananaCard);
+            Assert.AreEqual(7, _data.BananaCard + _data.StrawBerryCard);
 
             var ingredients = new System.Collections.Generic.List<GameObject> { resident };
             ingredients.AddRange(cards.FindAvailableCardsByIndex(0, 3));

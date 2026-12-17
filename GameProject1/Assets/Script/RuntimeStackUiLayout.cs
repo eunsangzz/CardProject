@@ -137,10 +137,12 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
             objective.anchoredPosition = new Vector2(-145, -36);
         }
 
-        SetRect("Gold", Scaled(new Vector2(-760f, -15f)), Scaled(new Vector2(96f, 34f)), TextAlignmentOptions.MidlineLeft, Scaled(20f));
-        SetRect("FoodCount", Scaled(new Vector2(-630f, -15f)), Scaled(new Vector2(122f, 34f)), TextAlignmentOptions.MidlineLeft, Scaled(20f));
-        SetRect("CardCount", Scaled(new Vector2(-500f, -15f)), Scaled(new Vector2(124f, 34f)), TextAlignmentOptions.MidlineLeft, Scaled(20f));
-        SetSceneObjectActive("DayCount", false);
+        SetSceneObjectActive("DayCount", true);
+        SetRect("DayCount", new Vector2(132, -17), new Vector2(118, 34), TextAlignmentOptions.MidlineLeft, 22);
+        SetRect("Gold", new Vector2(286, -17), new Vector2(160, 34), TextAlignmentOptions.MidlineLeft, 22);
+        SetRect("WokerCount", new Vector2(460, -17), new Vector2(136, 34), TextAlignmentOptions.MidlineLeft, 21);
+        SetRect("FoodCount", new Vector2(-712, -17), new Vector2(150, 34), TextAlignmentOptions.MidlineLeft, 21);
+        SetRect("CardCount", new Vector2(-523, -17), new Vector2(150, 34), TextAlignmentOptions.MidlineLeft, 21);
 
         Slider timer = FindObjectOfType<Slider>();
         if (timer != null)
@@ -171,11 +173,6 @@ public sealed class RuntimeStackUiLayout : MonoBehaviour
     private void LayoutBottomButtons()
     {
         SetTopLeftButtonRect("Craftbtn", Scaled(new Vector2(56f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
-        SetTopLeftButtonRect("Buy", Scaled(new Vector2(160f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
-        SetTopLeftButtonRect("CardBuy", Scaled(new Vector2(160f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
-        SetTopLeftButtonRect("SellBtn", Scaled(new Vector2(264f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
-        SetTopLeftButtonRect("Upgrade", Scaled(new Vector2(368f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
-        SetTopLeftButtonRect("StoreUp", Scaled(new Vector2(368f, -35f)), Scaled(new Vector2(96f, 52f)), TextAlignmentOptions.Center, Scaled(18f));
     }
 
     private void SetTopLeftButtonRect(

@@ -66,7 +66,17 @@ public class SaveContinueTests
     }
     [UnityTest] public IEnumerator CardsStatsStacksGoldClockAndTutorialSurviveSceneReload()
     {
-        Assert.IsTrue(Cards.TryBuyCard());
+        var stall = MerchantStall.Instance;
+        EndingPlayTests.DrawCard(stall.Basket.position);
+        Assert.AreEqual(0, Tutorial.CaptureState().purchaseIndex);
+        EndingPlayTests.DrawCard(Camera.main.WorldToScreenPoint(new Vector3(-2, 0, 0)));
+        Assert.AreEqual(0, Tutorial.CaptureState().purchaseIndex);
+        Assert.AreEqual(7, Data.gold);
+        for (var pending = Reload(); pending.MoveNext();) yield return pending.Current;
+        Assert.IsTrue(Cards.TryOpenPack(Card(CardId.ForestPack)));
+        Assert.AreEqual(1, Tutorial.CaptureState().purchaseIndex);
+        Assert.AreEqual(7, Data.gold);
+        Assert.AreEqual(1, Data.TreeCard);
         Assert.IsTrue(Cards.ForceSpawnCard(CardId.Wood)); Assert.IsTrue(Cards.ForceSpawnCard(CardId.Stone));
         var resident = Card(CardId.Player).GetComponent<ResidentCombatStats>();
         resident.TakeDamage(2); resident.EquipArmor(ArmorType.Wood); resident.TryEquipWeapon(WeaponType.WoodSword);
@@ -90,6 +100,7 @@ public class SaveContinueTests
     [UnityTest] public IEnumerator PartialWorkKeepsProducedOutputAndFinishesExactlyOnce()
     {
         Assert.IsTrue(Cards.TryBuyCard());
+        Assert.IsTrue(Cards.TryOpenPack(Card(CardId.ForestPack)));
         Assert.IsTrue(Cards.TryStartCommandFromStack(new[] { Card(CardId.Player), Card(CardId.Tree) }));
         Resume();
         float deadline = Time.realtimeSinceStartup + 5;
@@ -145,7 +156,7 @@ public class SaveContinueTests
         GameTimeController.RestorePaused(1); Assert.AreEqual(1, Data.BananaCard);
         Assert.AreEqual(1, DayNightManager.Instance.CaptureState().consumed);
         yield return Reload(); Assert.AreEqual(GamePhase.Feeding, DayNightManager.Instance.Phase);
-        Resume(1); yield return Frames(45);
+        Resume(1); yield return FinishNight();
         Assert.AreEqual(0, Data.BananaCard); Assert.AreEqual(2, Data.PlayerCount); Assert.AreEqual(1, Data.Day);
         Assert.AreEqual(GamePhase.Daytime, DayNightManager.Instance.Phase);
     }
@@ -179,7 +190,9 @@ public class SaveContinueTests
         .Single(b => b.GetComponentInChildren<TMPro.TextMeshProUGUI>()?.text == label);
     [UnityTest] public IEnumerator MenuSaveReturnContinueAndOverwriteCancellationKeepTheRun()
     {
-        Assert.IsTrue(Cards.TryBuyCard()); string resident = Id(Card(CardId.Player));
+        Assert.IsTrue(Cards.TryBuyCard());
+        Assert.IsTrue(Cards.TryOpenPack(Card(CardId.ForestPack)));
+        string resident = Id(Card(CardId.Player));
         var view = Object.FindObjectOfType<TutorialView>(); view.OpenMenu();
         Assert.IsTrue(GameTimeController.IsModalPaused);
         Button("저장").onClick.Invoke(); yield return Frames(3);
@@ -248,14 +261,22 @@ public class SaveContinueTests
         Directory.Delete(GameSaveController.Store.Path + ".tmp");
         Button("확인").onClick.Invoke();
     }
+    private static IEnumerator FinishNight()
+    {
+        float deadline = Time.realtimeSinceStartup + 8;
+        while (DayNightManager.Instance.IsNightRoutineRunning && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.AreEqual(GamePhase.Daytime, DayNightManager.Instance.Phase);
+    }
     [UnityTest] public IEnumerator ForcedSaleRestoresItsGateAndFinishesOneNight()
     {
         Tutorial.Skip(); Cards.ForceSpawnCard(CardId.Wood); Cards.ForceSpawnCard(CardId.Banana);
-        Data.SetCardLimit(1); DayNightManager.Instance.StartNight(); yield return Frames(3);
+        Data.SetCardLimit(1); DayNightManager.Instance.StartNight();
+        float deadline = Time.realtimeSinceStartup + 4;
+        while (!DayNightManager.Instance.IsSelling && Time.realtimeSinceStartup < deadline) yield return null;
         Assert.AreEqual(GamePhase.AwaitingSale, DayNightManager.Instance.Phase);
         yield return Reload(); Assert.IsTrue(DayNightManager.Instance.IsSelling);
         Assert.IsFalse(DayNightManager.Instance.TryToggleManualSale());
-        Assert.IsTrue(Cards.TrySellCard(Card(CardId.Wood))); Resume(1); yield return Frames(35);
+        Assert.IsTrue(Cards.TrySellCard(Card(CardId.Wood))); Resume(1); yield return FinishNight();
         Assert.AreEqual(1, Data.Day); Assert.AreEqual(1, Data.PlayerCount); Assert.AreEqual(0, Data.BananaCard);
         Assert.AreEqual(GamePhase.Daytime, DayNightManager.Instance.Phase);
     }
@@ -275,7 +296,9 @@ public class SaveContinueTests
     }
     [UnityTest] public IEnumerator ReusedPooledResidentDoesNotInheritADeadResidentsJob()
     {
-        Assert.IsTrue(Cards.TryBuyCard()); var worker = Card(CardId.Player);
+        Assert.IsTrue(Cards.TryBuyCard());
+        Assert.IsTrue(Cards.TryOpenPack(Card(CardId.ForestPack)));
+        var worker = Card(CardId.Player);
         Assert.IsTrue(Cards.TryStartCommandFromStack(new[] { worker, Card(CardId.Tree) }));
         Assert.IsTrue(Cards.ForceSpawnCard(CardId.Player));
         Assert.IsTrue(Cards.RemoveSpecificCard(worker, 20));
@@ -308,7 +331,13 @@ public class SaveContinueTests
             var image = button.image;
             Assert.IsTrue(image && image.sprite, button.name);
             Assert.IsNotNull(button.GetComponent<PixelButtonFeedback>(), button.name);
-            Assert.Contains(image.sprite.name, new[] { "1_basic_button", "1_orange_button", "1_exit_s" }, button.name);
+            if (image.sprite.name != "1_exit_s")
+            {
+                Assert.Contains(image.sprite.name, new[] { "RoundedButton", "RoundedPrimary", "RoundedButtonBold", "RoundedPrimaryBold" }, button.name);
+                Assert.AreEqual(Image.Type.Sliced, image.type, button.name);
+                Assert.Greater(image.sprite.border.x, 0f, button.name);
+                Assert.AreEqual(1f, image.pixelsPerUnitMultiplier, button.name);
+            }
             Assert.Greater(button.colors.highlightedColor.r, button.colors.normalColor.r);
             Assert.Less(button.colors.pressedColor.r, button.colors.normalColor.r);
             Assert.Less(button.colors.disabledColor.a, .75f);
@@ -320,7 +349,7 @@ public class SaveContinueTests
     {
         var speed = GameObject.Find("Speed2x").GetComponent<Button>();
         speed.onClick.Invoke();
-        Assert.AreEqual("1_orange_button", speed.image.sprite.name);
+        Assert.AreEqual("RoundedPrimary", speed.image.sprite.name);
         var view = Object.FindObjectOfType<TutorialView>();
         view.OpenMenu();
         yield return Frames(3);

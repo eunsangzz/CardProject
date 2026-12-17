@@ -29,6 +29,7 @@ public sealed class TutorialProgress
     public void ConfirmWelcome() => _welcomed = true;
     public void RecordPurchase(TradeResult result)
     { if (result.GoldChange < 0) _purchases.Add(result.Card); }
+    public void RecordPack(PackResult result) => _purchases.UnionWith(result.Cards);
     public void RecordSale(TradeResult result)
     { if (result.GoldChange > 0) _sales.Add(result.Card); }
     public void RecordWork(WorkResult result, GameData data)

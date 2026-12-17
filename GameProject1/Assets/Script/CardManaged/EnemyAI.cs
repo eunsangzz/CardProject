@@ -17,7 +17,7 @@ public class EnemyAI : MonoBehaviour
 
     private void Update()
     {
-        if (GameSaveController.IsRestoring || GameTimeController.IsSimulationPaused || GameplayAccess.IsGameOver || _inBattle ||
+        if (GameSaveController.IsRestoring || GameTimeController.IsSimulationPaused || !GameplayAccess.IsDaytime || _inBattle ||
             _stats == null ||
             _stats.IsDead ||
             TurnBattleManager.IsBattleRunning)

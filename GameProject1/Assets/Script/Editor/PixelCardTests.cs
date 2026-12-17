@@ -11,6 +11,14 @@ public class PixelCardTests
     [Test]
     public void AllCardFacesHaveLegibleNamesAndDistinctCategories()
     {
+        var ui = PixelUITheme.Current.FrameSprite;
+        var cardFrame = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/CardArt/RoundedCardFrame.asset");
+        Assert.IsNotNull(cardFrame);
+        Assert.AreEqual(ui.texture, cardFrame.texture);
+        Assert.AreEqual(ui.rect, cardFrame.rect);
+        Assert.AreEqual(ui.border, cardFrame.border);
+        Assert.AreEqual(160f, cardFrame.pixelsPerUnit);
+
         var enemyIcons = new HashSet<Sprite>();
         var names = new HashSet<string>();
         var colors = new Dictionary<string, Color>();
@@ -22,7 +30,8 @@ public class PixelCardTests
             var face = prefab.transform.Find("Card_Alt1_Front");
             Assert.IsNotNull(face, path);
             var frame = face.GetComponent<SpriteRenderer>();
-            Assert.AreEqual("Frame_square_512", frame.sprite.name, path);
+            Assert.AreEqual(cardFrame, frame.sprite, path);
+            Assert.AreEqual(new Vector2(1f, 1.36f), frame.size, path);
             Assert.AreEqual(SpriteDrawMode.Sliced, frame.drawMode, path);
             Assert.AreEqual(Vector3.one, face.localScale, path);
             var icon = face.Find("Item").GetComponent<SpriteRenderer>();
@@ -53,10 +62,11 @@ public class PixelCardTests
             Assert.IsTrue(names.Contains(EndingCatalog.Name(id)), id.ToString());
         var categories = new[]
         {
-            "목재 돌 철광석 금광석 철괴 금괴 강철 숯 벽돌 나무 바나나나무 딸기나무 바위 나뭇가지 판자 약초".Split(' '),
-            "집 용광로 제재소 광산 주방 무기고 농장 창고 숯가마 의무소 봉화대".Split(' '),
+            "목재 돌 철광맥 금광맥 철광석 금광석 철괴 금괴 강철 숯 벽돌 나무 바나나나무 딸기나무 바위 나뭇가지 판자 약초".Split(' '),
+            "집 용광로 제재소 벽돌공장 주방 무기고 벌목장 채석장 농장 창고 숯가마 의무소 봉화대".Split(' '),
             "바나나 딸기 곡물 빵 치료약".Split(' '),
             new[] { "목검", "철검", "강철검", "창", "도끼", "전투 망치", "목재 방어구", "철 방어구", "강철 방어구" },
+            CardPackCatalog.All.Select(p => p.Label).ToArray(),
             new[] { "주민" },
             new[] { "쥐", "뱀", "박쥐", "멧돼지", "늑대", "약탈자", "호위병", "약탈자 대장" }
         };

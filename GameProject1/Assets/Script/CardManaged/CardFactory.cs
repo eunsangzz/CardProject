@@ -34,5 +34,12 @@ public class CardFactory : MonoBehaviour
         Debug.LogError($"[CardFactory] No prefab mapped for id={id}");
         return null;
     }
+    public Sprite GetItemSprite(CardId id)
+    {
+        if (!HasPrefab(id)) return null;
+        var art = _map[(int)id].transform.Find("Card_Alt1_Front/Item");
+        return art && art.TryGetComponent<SpriteRenderer>(out var renderer) ? renderer.sprite : null;
+    }
+
     public bool HasPrefab(CardId id) => _map != null && _map.ContainsKey((int)id);
 }

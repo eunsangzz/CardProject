@@ -1,12 +1,9 @@
 #if UNITY_EDITOR
 using System.IO;
-using TMPro;
 using UnityEditor;
-using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 [InitializeOnLoad]
 public static class ArmorySetupEditor
@@ -54,7 +51,7 @@ public static class ArmorySetupEditor
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[ArmorySetup] Armory prefab and crafting UI installation complete.");
+            Debug.Log("[ArmorySetup] Armory prefab installation complete.");
         }
         finally
         {
@@ -136,14 +133,8 @@ public static class ArmorySetupEditor
             if (!File.Exists(scenePath)) continue;
 
             string sceneText = File.ReadAllText(scenePath);
-            if (!sceneText.Contains("CraftList:"))
-                continue;
-
-            if (!sceneText.Contains("ArmoryCraftUi: {fileID: ") ||
-                sceneText.Contains("ArmoryCraftUi: {fileID: 0}"))
-            {
-                return false;
-            }
+            string guid = AssetDatabase.AssetPathToGUID(ArmoryPrefabPath);
+            if (!sceneText.Contains(guid)) return false;
         }
 
         return true;
@@ -169,9 +160,6 @@ public static class ArmorySetupEditor
         {
             foreach (CardFactory factory in root.GetComponentsInChildren<CardFactory>(true))
                 changed |= EnsureFactoryEntry(factory, armoryPrefab);
-
-            foreach (CraftManager craftManager in root.GetComponentsInChildren<CraftManager>(true))
-                changed |= EnsureCraftingUi(craftManager);
         }
 
         if (changed)
@@ -208,156 +196,5 @@ public static class ArmorySetupEditor
         return true;
     }
 
-    private static bool EnsureCraftingUi(CraftManager craftManager)
-    {
-        var serializedManager = new SerializedObject(craftManager);
-        SerializedProperty craftListProperty = serializedManager.FindProperty("CraftList");
-        SerializedProperty forgePanelProperty = serializedManager.FindProperty("ForgeCraftUi");
-        SerializedProperty armoryPanelProperty = serializedManager.FindProperty("ArmoryCraftUi");
-
-        var craftList = craftListProperty.objectReferenceValue as GameObject;
-        var forgePanel = forgePanelProperty.objectReferenceValue as GameObject;
-        if (craftList == null || forgePanel == null) return false;
-
-        bool changed = false;
-
-        Transform armoryCategory = FindDescendant(craftList.transform, "Armory");
-        if (armoryCategory == null)
-        {
-            Transform sourceCategory = FindDescendant(craftList.transform, "Forge");
-            if (sourceCategory == null) return false;
-
-            GameObject clone = Object.Instantiate(sourceCategory.gameObject, sourceCategory.parent);
-            clone.name = "Armory";
-            clone.transform.SetAsLastSibling();
-            SetUiText(clone, "무기고", null);
-            armoryCategory = clone.transform;
-            changed = true;
-        }
-
-        GameObject armoryPanel = armoryPanelProperty.objectReferenceValue as GameObject;
-        if (armoryPanel == null)
-        {
-            Transform existing = FindDescendant(forgePanel.transform.parent, "ArmoryCraft");
-            armoryPanel = existing != null
-                ? existing.gameObject
-                : Object.Instantiate(forgePanel, forgePanel.transform.parent);
-
-            armoryPanel.name = "ArmoryCraft";
-            armoryPanel.SetActive(false);
-
-            Button craftButton = FindButton(armoryPanel, "ForgeCraft");
-            if (craftButton == null)
-                craftButton = armoryPanel.GetComponentInChildren<Button>(true);
-
-            if (craftButton != null)
-            {
-                craftButton.gameObject.name = "ArmoryCraft";
-                EnsureCraftButtonEvent(craftButton, craftManager);
-            }
-
-            SetUiText(
-                armoryPanel,
-                "무기고",
-                "무기와 전투 장비를 제작할 수 있다.\n\n필요재료 : 벽돌 2개, 판자 2개, 철괴 1개\n소요시간 : 45초");
-
-            armoryPanelProperty.objectReferenceValue = armoryPanel;
-            serializedManager.ApplyModifiedPropertiesWithoutUndo();
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private static void EnsureCraftButtonEvent(Button button, CraftManager craftManager)
-    {
-        for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
-        {
-            if (button.onClick.GetPersistentTarget(i) == craftManager &&
-                button.onClick.GetPersistentMethodName(i) == nameof(CraftManager.CardCraft))
-            {
-                return;
-            }
-        }
-
-        UnityEventTools.AddPersistentListener(button.onClick, craftManager.CardCraft);
-        EditorUtility.SetDirty(button);
-    }
-
-    private static void SetUiText(GameObject root, string title, string description)
-    {
-        Text[] legacyTexts = root.GetComponentsInChildren<Text>(true);
-        TextMeshProUGUI[] tmpTexts = root.GetComponentsInChildren<TextMeshProUGUI>(true);
-
-        Text longestLegacy = null;
-        TextMeshProUGUI longestTmp = null;
-
-        foreach (Text text in legacyTexts)
-        {
-            if (longestLegacy == null || text.text.Length > longestLegacy.text.Length)
-                longestLegacy = text;
-
-            if (text.text.Contains("용광로") || text.text.Contains("Forge"))
-                text.text = title;
-        }
-
-        foreach (TextMeshProUGUI text in tmpTexts)
-        {
-            if (longestTmp == null || text.text.Length > longestTmp.text.Length)
-                longestTmp = text;
-
-            if (text.text.Contains("용광로") || text.text.Contains("Forge"))
-                text.text = title;
-        }
-
-        if (!string.IsNullOrEmpty(description))
-        {
-            if (longestTmp != null)
-                longestTmp.text = description;
-            else if (longestLegacy != null)
-                longestLegacy.text = description;
-        }
-
-        if (legacyTexts.Length == 1 && string.IsNullOrEmpty(description))
-            legacyTexts[0].text = title;
-
-        if (tmpTexts.Length == 1 && string.IsNullOrEmpty(description))
-            tmpTexts[0].text = title;
-    }
-
-    private static Transform FindDirectChild(Transform parent, string childName)
-    {
-        for (int i = 0; i < parent.childCount; i++)
-        {
-            Transform child = parent.GetChild(i);
-            if (child.name == childName) return child;
-        }
-
-        return null;
-    }
-
-    private static Transform FindDescendant(Transform parent, string childName)
-    {
-        if (parent == null) return null;
-
-        foreach (Transform child in parent.GetComponentsInChildren<Transform>(true))
-        {
-            if (child != parent && child.name == childName)
-                return child;
-        }
-
-        return null;
-    }
-
-    private static Button FindButton(GameObject root, string objectName)
-    {
-        foreach (Button button in root.GetComponentsInChildren<Button>(true))
-        {
-            if (button.gameObject.name == objectName)
-                return button;
-        }
-
-        return null;
-    }
 }
 #endif

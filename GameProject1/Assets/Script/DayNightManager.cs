@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using UnityEngine;
 
 public class DayNightManager : MonoBehaviour
@@ -37,6 +38,7 @@ public class DayNightManager : MonoBehaviour
     private int _cycleVersion;
     private GameData _gameData;
     private SavedDay _settlement = new SavedDay();
+    private NightPresentation _night;
     public string EnemySaveKind => enemyPrefab != null ? enemyPrefab.name : "DefaultEnemy";
     public SavedDay CaptureState()
     {
@@ -49,7 +51,8 @@ public class DayNightManager : MonoBehaviour
         CancelCycle();
         _gameData = DataController.instance.gameData;
         _settlement = SaveCopy.Of(state);
-        Phase = state.phase; TimeLeft = state.remaining; _manualSaleEnabled = state.manualSale;
+        // Older saves can have click-to-sell enabled. Only the forced sale phase survives.
+        Phase = state.phase; TimeLeft = state.remaining; _manualSaleEnabled = false;
         Notify(OnPhaseChanged, Phase); Notify(OnSellingChanged, IsSelling);
         if (IsNightRoutineRunning) StartCoroutine(NightRoutine(_cycleVersion));
     }
@@ -128,6 +131,7 @@ public class DayNightManager : MonoBehaviour
     {
         ++_cycleVersion;
         StopAllCoroutines();
+        if (_night) _night.Clear();
     }
 
     public void PrepareForNewGame() => CancelCycle();
@@ -222,14 +226,10 @@ public class DayNightManager : MonoBehaviour
     private bool IsCurrent(int version) => version == _cycleVersion &&
         isActiveAndEnabled && Phase != GamePhase.GameOver;
 
-    private IEnumerator WaitForResume(int version)
-    {
-        while (IsCurrent(version) && GameTimeController.IsSimulationPaused)
-            yield return null;
-    }
-
     private IEnumerator NightRoutine(int version)
     {
+        if (!_night && Camera.main) _night = NightPresentation.Create(transform, Camera.main);
+        if (_night && _settlement.step > 0) _night.RestoreSky(_settlement.step);
         while (IsCurrent(version) && _settlement.step <= 10)
         {
             while (IsCurrent(version) && GameTimeController.IsSimulationPaused) yield return null;
@@ -238,6 +238,8 @@ public class DayNightManager : MonoBehaviour
             switch (_settlement.step)
             {
                 case 0:
+                    if (_night) yield return _night.Sunset();
+                    if (!IsCurrent(version)) yield break;
                     _settlement.step = 1;
                     if (gd.CardCount > gd.CardLimit)
                     {
@@ -246,7 +248,7 @@ public class DayNightManager : MonoBehaviour
                     }
                     break;
                 case 1:
-                    if (gd.CardCount > gd.CardLimit) break;
+                    if (gd.CardCount > gd.CardLimit) { yield return null; continue; }
                     _settlement.step = 2;
                     if (!TransitionTo(GamePhase.Feeding)) yield break;
                     break;
@@ -260,11 +262,17 @@ public class DayNightManager : MonoBehaviour
                     if (_settlement.consumed < _settlement.residents && gd.FoodCount > 0)
                     {
                         int before = gd.FoodCount;
-                        if (gd.BananaCard > 0 || gd.StrawBerryCard > 0) cardManager.removeCard(gd.BananaCard > 0 ? 5 : 6);
-                        else {
-                            var bread = System.Linq.Enumerable.FirstOrDefault(EndingInventory.Cards(CardId.Bread));
-                            if (bread != null) EndingInventory.Remove(bread);
+                        var kind = gd.BananaCard > 0 ? CardId.Banana : gd.StrawBerryCard > 0 ? CardId.StrawBerry : CardId.Bread;
+                        var food = EndingInventory.Cards(kind).FirstOrDefault();
+                        if (_night)
+                        {
+                            // Starvation removes residents from the front of the inventory.
+                            var diner = EndingInventory.Cards(CardId.Player).Reverse().ElementAtOrDefault(_settlement.consumed);
+                            yield return _night.Serve(food, diner, _settlement.residents);
+                            if (!IsCurrent(version)) yield break;
                         }
+                        if (food) EndingInventory.Remove(food);
+                        else if (kind != CardId.Bread) cardManager.removeCard(kind == CardId.Banana ? 5 : 6);
                         GameManager.Instance?.RecalculateTotals();
                         if (!IsCurrent(version)) yield break;
                         if (gd.FoodCount < before) _settlement.consumed++;
@@ -273,8 +281,15 @@ public class DayNightManager : MonoBehaviour
                     else _settlement.step = 4;
                     break;
                 case 4:
+                    if (_night && _night.Serving) { yield return null; continue; }
                     if (_settlement.consumed + _settlement.deaths < _settlement.residents && gd.PlayerCount > 0)
                     {
+                        if (_night)
+                        {
+                            yield return _night.Hunger(EndingInventory.Cards(CardId.Player).FirstOrDefault(),
+                                _settlement.residents - _settlement.consumed);
+                            if (!IsCurrent(version)) yield break;
+                        }
                         _settlement.deaths++;
                         cardManager.removeCard(20);
                     }
@@ -287,6 +302,8 @@ public class DayNightManager : MonoBehaviour
                     if (IsCurrent(version)) GameplayEvents.RaiseFeedingCompleted(new FeedingResult(_settlement.residents, _settlement.consumed, gd.FoodCount));
                     break;
                 case 6:
+                    if (_night) yield return _night.Summary(gd.Day + 1, _settlement, gd.FoodCount);
+                    if (!IsCurrent(version)) yield break;
                     _settlement.step = 7;
                     Notify(OnAfterFeed);
                     break;
@@ -299,6 +316,12 @@ public class DayNightManager : MonoBehaviour
                     gd.NextDay();
                     break;
                 case 9:
+                    if (_night)
+                    {
+                        yield return _night.Morning(gd.Day + 1, gd.Card, IsRaidDay(gd));
+                        if (!IsCurrent(version)) yield break;
+                        _night.Clear(interrupted: false);
+                    }
                     _settlement.step = 10;
                     SpawnEnemiesForDay(gd);
                     break;
@@ -315,18 +338,17 @@ public class DayNightManager : MonoBehaviour
         }
     }
 
+    private bool IsRaidDay(GameData gd)
+    {
+        return gd != null && !FinalBattleController.FreezesVillage &&
+            ((!gd.FirstNightEnemySpawned && gd.Day == firstEnemyDay) ||
+             (recurringEnemyDayInterval > 0 && gd.Day > firstEnemyDay && gd.Day % recurringEnemyDayInterval == 0));
+    }
+
     private void SpawnEnemiesForDay(GameData gd)
     {
-        if (gd == null || FinalBattleController.FreezesVillage)
-            return;
-
-        bool isFirstEnemyDay = !gd.FirstNightEnemySpawned && gd.Day == firstEnemyDay;
-        bool isRecurringEnemyDay = recurringEnemyDayInterval > 0 &&
-            gd.Day > firstEnemyDay &&
-            gd.Day % recurringEnemyDayInterval == 0;
-
-        if (!isFirstEnemyDay && !isRecurringEnemyDay)
-            return;
+        if (!IsRaidDay(gd)) return;
+        bool isFirstEnemyDay = gd.Day == firstEnemyDay;
 
         int growthStep = enemyGrowthDayInterval > 0
             ? Mathf.Max(0, gd.Day / enemyGrowthDayInterval)

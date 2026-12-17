@@ -11,10 +11,11 @@ public static class CardWorkService
             new Dictionary<GameObject, Vector3>();
         internal CardWorkProgress Progress;
         internal bool CanCancel;
+        internal bool IsContinuous;
         internal bool IsCanceled;
         internal System.Action OnCancel;
 
-        public Vector3 AnchorPosition { get; internal set; }
+        public Vector3 AnchorPosition => Residents[0].transform.position;
     }
 
     private static readonly HashSet<GameObject> _lockedCards =
@@ -59,8 +60,9 @@ public static class CardWorkService
 
     public static void Lock(GameObject card)
     {
-        if (card != null)
-            _lockedCards.Add(card);
+        if (!card) return;
+        CardOutputFlight.Settle(card);
+        _lockedCards.Add(card);
     }
 
     public static void Unlock(GameObject card)
@@ -148,9 +150,6 @@ public static class CardWorkService
             return false;
         }
 
-        GameObject anchor = handle.Residents[0];
-        handle.AnchorPosition = anchor.transform.position;
-
         if (workCards != null)
         {
             for (int i = 0; i < workCards.Count; i++)
@@ -168,15 +167,7 @@ public static class CardWorkService
             }
         }
 
-        CardStackService.CreateWorkStack(anchor, handle.Participants);
-
-        handle.Progress = anchor.GetComponent<CardWorkProgress>();
-        if (handle.Progress == null)
-            handle.Progress = anchor.AddComponent<CardWorkProgress>();
-
-        if (duration > 0f)
-            handle.Progress.Begin(duration);
-
+        ArrangeWork(handle, duration);
         return true;
     }
 
@@ -220,9 +211,6 @@ public static class CardWorkService
             }
         }
 
-        GameObject anchor = residents[0];
-        handle.AnchorPosition = anchor.transform.position;
-
         for (int i = 0; i < residents.Count; i++)
             AddParticipant(handle, residents[i], isResident: true);
 
@@ -232,17 +220,29 @@ public static class CardWorkService
                 AddParticipant(handle, workCards[i], isResident: false);
         }
 
-        CardStackService.CreateWorkStack(anchor, handle.Participants);
-
-        handle.Progress = anchor.GetComponent<CardWorkProgress>();
-        if (handle.Progress == null)
-            handle.Progress = anchor.AddComponent<CardWorkProgress>();
-
-        if (duration > 0f)
-            handle.Progress.Begin(duration);
-
+        ArrangeWork(handle, duration);
         return true;
     }
+
+    private static void ArrangeWork(WorkHandle handle, float duration)
+    {
+        var resident = handle.Residents[0];
+        CardStackService.CreateWorkStack(resident, handle.Participants);
+        handle.Progress = resident.GetComponent<CardWorkProgress>() ?? resident.AddComponent<CardWorkProgress>();
+        handle.Progress.Configure(handle.Participants, handle.Residents.Count);
+        if (duration > 0f) handle.Progress.Begin(duration);
+    }
+
+    // The job keeps both cards reserved, but the resident alone can be pulled off.
+    internal static void EnableWorkerRemoval(WorkHandle handle)
+    {
+        handle.IsContinuous = true;
+        SetDragEnabled(handle.Residents[0], true);
+    }
+
+    internal static bool CanPullWorker(GameObject card) =>
+        _workByCard.TryGetValue(card, out var handle) && handle.IsContinuous &&
+        handle.Residents[0] == card && !handle.IsCanceled;
 
     public static bool TryCancelWork(GameObject card)
     {
@@ -256,6 +256,18 @@ public static class CardWorkService
             return false;
         }
 
+        if (handle.IsContinuous)
+        {
+            var worker = handle.Residents[0];
+            var station = handle.Participants[1];
+            // Preserve the actual board position even after a reload or a map resize.
+            var position = station.transform.position;
+            position.z = 0;
+            handle.OriginalPositions[station] = position;
+            handle.OriginalPositions[worker] = worker.TryGetComponent<MouseDrag>(out var drag) && drag.IsDragging
+                ? worker.transform.position
+                : CardSpawnPositionFinder.FindWorkOutputPosition(DataController.instance.gameData.Card, CardId.Player, position);
+        }
         handle.IsCanceled = true;
         EndResidentWork(handle, false);
         handle.OnCancel?.Invoke();
@@ -282,12 +294,43 @@ public static class CardWorkService
 
     public static WorkHandle RestoreWork(List<GameObject> residents, List<GameObject> materials, bool canCancel)
     {
-        var handle = new WorkHandle { CanCancel = canCancel, AnchorPosition = residents[0].transform.position };
+        var handle = new WorkHandle { CanCancel = canCancel };
         foreach (var resident in residents) AddParticipant(handle, resident, true);
         foreach (var material in materials) AddParticipant(handle, material, false);
-        CardStackService.CreateWorkStack(residents[0], handle.Participants);
-        handle.Progress = residents[0].GetComponent<CardWorkProgress>() ?? residents[0].AddComponent<CardWorkProgress>();
+        ArrangeWork(handle, 0f);
         return handle;
+    }
+
+    internal static void AppendHarvestTargets(WorkHandle handle, List<GameObject> incoming)
+    {
+        foreach (var card in incoming) AddParticipant(handle, card, false);
+        CardStackService.AppendWorkCards(handle.Residents[0], incoming);
+        handle.Progress.PositionAbove(incoming[incoming.Count - 1].transform);
+    }
+
+    internal static void AdvanceHarvest(WorkHandle handle, GameObject consumed, float duration)
+    {
+        // The pool may reuse this card before the rest of the pile is finished.
+        handle.Participants.Remove(consumed);
+        handle.OriginalPositions.Remove(consumed);
+        ReleaseParticipant(handle, consumed);
+        handle.Progress.Configure(handle.Participants, handle.Residents.Count);
+        handle.Progress.ShowRemaining(duration, duration);
+    }
+
+    private static void ReleaseParticipant(WorkHandle handle, GameObject card)
+    {
+        if (!card) return;
+        // A pooled object can already belong to a different, newly started job.
+        if (_workByCard.TryGetValue(card, out var current) && current != handle) return;
+
+        CardStackService.Detach(card);
+        _workByCard.Remove(card);
+        if (handle.OriginalPositions.TryGetValue(card, out var position))
+            card.transform.position = CardStackService.ClampToView(position, Camera.main);
+
+        SetDragEnabled(card, true);
+        Unlock(card);
     }
 
     public static void EndResidentWork(WorkHandle handle, bool merge = true)
@@ -298,29 +341,13 @@ public static class CardWorkService
         if (handle.Progress != null)
             handle.Progress.Finish();
 
-        for (int i = 0; i < handle.Participants.Count; i++)
-        {
-            GameObject card = handle.Participants[i];
-            if (card == null) continue;
-
-            // A pooled object can already belong to a different, newly started job.
-            if (_workByCard.TryGetValue(card, out var current) && current != handle) continue;
-
-            CardStackService.Detach(card);
-            _workByCard.Remove(card);
-
-            if (handle.OriginalPositions.TryGetValue(card, out Vector3 position))
-                card.transform.position = position;
-
-            SetDragEnabled(card, true);
-            Unlock(card);
-        }
+        foreach (var card in handle.Participants) ReleaseParticipant(handle, card);
 
         for (int i = 0; merge && i < handle.Residents.Count; i++)
         {
             GameObject resident = handle.Residents[i];
             if (resident != null)
-                CardStackService.TryMergeWithMatchingCard(resident);
+                CardStackService.TryMergeWithMatchingCard(resident, manualDrop: false);
         }
     }
 

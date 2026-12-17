@@ -100,7 +100,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uAD11\uC0B0"
+  m_text: "\uBCBD\uB3CC\uACF5\uC7A5"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a3880b0c61f2f447aa307465d7cf0410, type: 2}
   m_sharedMaterial: {fileID: 7012520430947209254, guid: a3880b0c61f2f447aa307465d7cf0410, type: 2}
@@ -484,7 +484,7 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
-  m_Sprite: {fileID: 21300000, guid: 6a1fa9a1c198a204d8b4c5a8ba60058e, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 4998b738ca4322a49950192207a9839f, type: 2}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -587,7 +587,7 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 15
-  m_Sprite: {fileID: 21300000, guid: 95c64cda704b6413704417c5d4832f78, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 9aaa303ef4eec7ead83b30b267577bcc, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -671,7 +671,7 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 10
-  m_Sprite: {fileID: 21300000, guid: 95c64cda704b6413704417c5d4832f78, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 9aaa303ef4eec7ead83b30b267577bcc, type: 3}
   m_Color: {r: 0, g: 0, b: 0, a: 0.65}
   m_FlipX: 0
   m_FlipY: 0

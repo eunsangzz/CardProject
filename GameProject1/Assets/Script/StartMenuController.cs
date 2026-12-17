@@ -87,7 +87,7 @@ public sealed class StartMenuController : MonoBehaviour
             case CardId.Banana: return "바나나"; case CardId.StrawBerryTree: return "딸기나무";
             case CardId.StrawBerry: return "딸기"; case CardId.House: return "집";
             case CardId.Forge: return "용광로"; case CardId.Timber: return "제재소";
-            case CardId.Mine: return "광산"; case CardId.Rock: return "바위";
+            case CardId.Rock: return "바위";
             case CardId.Panel: return "판자"; case CardId.Brick: return "벽돌";
             case CardId.IronIngot: return "철괴"; case CardId.GoldIngot: return "금괴";
             case CardId.Branch: return "나뭇가지"; case CardId.Kitchen: return "주방";

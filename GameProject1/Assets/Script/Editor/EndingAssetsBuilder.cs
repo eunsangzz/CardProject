@@ -102,11 +102,13 @@ public static class EndingAssetsBuilder
 
     static Color32 Plate(CardId id)
     {
+        if (CardPackCatalog.Find(id) != null) return new Color32(28, 117, 117, 255);
         if (EndingCatalog.IsEquipment(id)) return new Color32(155, 71, 67, 255);
         switch (id)
         {
             case CardId.House: case CardId.Forge: case CardId.Timber: case CardId.Mine:
             case CardId.Kitchen: case CardId.Armory: case CardId.Farm: case CardId.Warehouse:
+            case CardId.LoggingCamp: case CardId.Quarry:
             case CardId.CharcoalKiln: case CardId.Infirmary: case CardId.Beacon:
                 return new Color32(52, 102, 148, 255);
             case CardId.Banana: case CardId.StrawBerry: case CardId.Bread: case CardId.Grain: case CardId.Medicine:
@@ -123,10 +125,25 @@ public static class EndingAssetsBuilder
         return sprite;
     }
 
+    static Sprite CardFrame()
+    {
+        const string path = "Assets/CardArt/RoundedCardFrame.asset";
+        var frame = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        if (frame) return frame;
+
+        // Use the UI artwork at card scale without changing the canvas or card dimensions.
+        var ui = PixelUITheme.Current.FrameSprite;
+        frame = Sprite.Create(ui.texture, ui.rect, ui.pivot / ui.rect.size, 160f, 0, SpriteMeshType.FullRect, ui.border);
+        frame.name = "RoundedCardFrame";
+        AssetDatabase.CreateAsset(frame, path);
+        return frame;
+    }
+
     static Sprite Icon(CardId id)
     {
         switch (id)
         {
+            case CardId.Mine: return Load("Assets/CardArt/BrickFactory");
             case CardId.Wood: return Load(Pack + "Icons/34_wood");
             case CardId.Stone: return Load(Pack + "Icons/33_stone");
             case CardId.IronIngot: return Load(Pack + "Icons/54_silverbar");
@@ -144,7 +161,7 @@ public static class EndingAssetsBuilder
     public static void ApplyCard(GameObject root, CardId id)
     {
         if (root.TryGetComponent<CardIdentity>(out var identity)) identity.cardId = id;
-        float size = id == CardId.Medicine ? .60f : id == CardId.SteelArmor ? .64f : .65f;
+        float size = CardPackCatalog.Find(id) != null ? .79f : id == CardId.Medicine ? .60f : id == CardId.SteelArmor ? .64f : .65f;
         bool resident = id == CardId.Player;
         Face(root, EndingCatalog.Name(id), Icon(id), Plate(id), size, resident, false, false);
         // Legacy equipment colliders covered several neighbouring cards.
@@ -192,7 +209,7 @@ public static class EndingAssetsBuilder
         if (front is RectTransform rect) rect.sizeDelta = cardSize;
         front.localPosition = Vector3.zero;
         var frame = front.GetComponent<SpriteRenderer>();
-        frame.sprite = Load(Pack + "UI/Frame_square_512");
+        frame.sprite = CardFrame();
         frame.drawMode = SpriteDrawMode.Sliced;
         frame.size = cardSize;
         frame.color = Color.white;

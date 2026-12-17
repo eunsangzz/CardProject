@@ -53,6 +53,7 @@ public class HUDManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI startText;
 
     private bool _timerLayoutAdjusted;
+    public RectTransform GoldAnchor => GoldText != null ? GoldText.rectTransform : null;
     public RectTransform FoodAnchor => FoodCountText != null ? FoodCountText.rectTransform : null;
     public RectTransform TimerAnchor => slTimer != null ? slTimer.GetComponent<RectTransform>() : null;
     public RectTransform CardCountAnchor => CardCountText != null ? CardCountText.rectTransform : null;
@@ -159,7 +160,7 @@ public class HUDManager : MonoBehaviour
 
     private void UpdateDay(int value)
     {
-        if (DayText) DayText.text = "생존일 : " + value;
+        if (DayText) DayText.text = $"{value + 1}일차";
     }
 
     private void UpdateInventory()
@@ -185,7 +186,7 @@ public class HUDManager : MonoBehaviour
 
     private void SetStaticTexts()
     {
-        if (tutoBuyText) tutoBuyText.text = "3골드로 카드를 구매합니다.";
+        if (tutoBuyText) tutoBuyText.text = $"상인의 숲속 팩을 맵에 끌어 놓고 클릭해 여세요. {CardPurchasePolicy.Price}골드가 듭니다.";
         if (tutoCraftText) tutoCraftText.text = "재료를 모아 제작을 시작합니다.";
         if (tutoDayText)
         {
@@ -196,12 +197,9 @@ public class HUDManager : MonoBehaviour
         }
         if (tutoSellText)
         {
-            tutoSellText.text =
-                "카드 판매가 활성화되었을 때\n" +
-                "카드를 클릭해\n" +
-                "팔 수 있습니다.";
+            tutoSellText.text = "상인의 바구니에 카드를 끌어다 놓으면 팔 수 있습니다.";
         }
-        if (tutoStoreUpText) tutoStoreUpText.text = "30골드로 상점을 1단계로 업그레이드할 수 있습니다. 새로운 재료가 나옵니다.";
+        if (tutoStoreUpText) tutoStoreUpText.text = "상인을 길게 눌러 가판대를 천막 상점과 고급 상점으로 키워 보세요.";
 
         if (gameOverText) gameOverText.text = "게임오버!\n모든 주민이\n모두 사라졌습니다.";
         if (startText) startText.text = "목표를 달성했습니다.\n게임 클리어!";

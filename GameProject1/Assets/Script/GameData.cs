@@ -59,6 +59,7 @@ public class GameData
 
     [NonSerialized] public List<GameObject> Card;
 
+    public MerchantRequestStage merchantRequest;
     public int storeUpgrade; // 상점 단계에 따라 나오는 재료카드 많아짐
 
     public void EnsureRuntimeDefaults()
@@ -200,7 +201,7 @@ public class GameData
             case 17: TimberCard += delta; break;
             case 18: MineCard += delta; break;
             case 19: KitchenCard += delta; break;
-            case 20: PlayerCount += delta; break;
+            case 20: AddPlayer(delta); break;
             case 21: ArmoryCard += delta; break;
             default: break;
         }

@@ -36,5 +36,5 @@ public sealed class TutorialScenario : ScriptableObject
     public WeaponType FirstBattleWeapon = WeaponType.WoodSword;
     [TextArea] public string FirstBattleGiftBody = "{weapon} 1개 무료 지급 · 주민 1명 자동 장착\n공격력 {before} → {after} (+{bonus})\n안내 종료 후에도 무기는 유지됩니다.";
     [TextArea] public string FirstBattleContinueBody = "확인을 누르면 적 접근과 전투가 재개됩니다.";
-    [TextArea] public string SaleBody = "보유 카드가 제한을 넘었습니다.\n강조된 판매 상태에서 필요 없는 카드를 팔아 제한을 맞추세요.\n이번 밤에 먹을 음식은 남겨두세요.";
+    [TextArea] public string SaleBody = "보유 카드가 제한을 넘었습니다.\n상인의 바구니로 필요 없는 카드를 끌어다 놓으세요.\n이번 밤에 먹을 음식은 남겨두세요.";
 }

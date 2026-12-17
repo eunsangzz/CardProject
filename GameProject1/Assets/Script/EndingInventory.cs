@@ -27,9 +27,8 @@ public static class EndingInventory
     {
         if (!GameplayAccess.CanStartDayAction) return false;
         var data = DataController.instance.gameData;
-        if (data.storeUpgrade >= 2) return false;
-        int cost = data.storeUpgrade == 0 ? 30 : 60;
-        if (data.gold < cost) return false;
+        int cost = CardPurchasePolicy.UpgradeCost(data.storeUpgrade);
+        if (cost == 0 || data.gold < cost) return false;
         data.storeUpgrade++; data.AddGold(-cost); GameSaveController.RequestSave(); return true;
     }
     public static bool CanStart(EndingRecipe recipe, out string reason)
@@ -40,23 +39,45 @@ public static class EndingInventory
         else if (recipe.Key == "Infirmary" && Count(CardId.Kitchen) == 0) reason = "주방을 먼저 건설하세요.";
         else if (recipe.Key == "Beacon" && !FinalBattleController.Ensure().State.firstBattleWon) reason = "첫 일반 전투에서 승리하세요.";
         else if (recipe.Key == "Beacon" && (Count(CardId.Beacon) > 0 || WorkExecution.Instance.CaptureState().Any(w => w.action == "Expansion:Beacon"))) reason = "봉화대는 하나만 건설할 수 있습니다.";
-        else if (recipe.Key.StartsWith("Mine") && DataController.instance.gameData.storeUpgrade < 1) reason = "상점을 1단계로 업그레이드하세요.";
         else if (recipe.Station.HasValue && !Cards(recipe.Station.Value, true).Any()) reason = EndingCatalog.Name(recipe.Station.Value) + "이(가) 없거나 사용 중입니다.";
         else foreach (var material in recipe.Materials)
             if (Cards(material.Key, true).Count() < material.Value) { reason = EndingCatalog.Name(material.Key) + " 부족"; break; }
         return reason.Length == 0;
     }
-    public static bool TryStart(EndingRecipe recipe, out string reason)
+    public static bool TryStartFromStack(EndingRecipe recipe, IList<GameObject> cards, out string reason)
     {
+        reason = "주민과 필요한 카드를 정확히 겹쳐 주세요.";
+        if (!EndingCatalog.StackRecipes.Contains(recipe) ||
+            !CraftManager.TryCountStack(cards, out var counts) || !recipe.Matches(counts)) return false;
         if (!CanStart(recipe, out reason)) return false;
-        var materials = recipe.Materials.SelectMany(p => Cards(p.Key, true).Take(p.Value)).ToList();
+
+        GameObject worker = null, station = null;
+        var materials = new List<GameObject>();
+        foreach (var card in cards)
+        {
+            var kind = card.GetComponent<CardIdentity>().cardId;
+            if (kind == CardId.Player) worker = card;
+            else if (kind == recipe.Station) station = card;
+            else materials.Add(card);
+        }
+
         var participants = new List<GameObject>(materials);
-        var station = recipe.Station.HasValue ? Cards(recipe.Station.Value, true).First() : null;
-        if (station != null) participants.Insert(0, station);
-        if (!CardWorkService.TryBeginStackWork(Cards(CardId.Player, true).Take(1).ToList(), participants, recipe.Duration, true, null, out var handle)) { reason = "작업을 예약할 수 없습니다."; return false; }
-        WorkExecution.Instance.BeginExpansion(recipe, handle, station, materials);
-        WorkExecution.RefreshWorkers(); return true;
+        if (station) participants.Insert(0, station);
+        if (!CardWorkService.TryBeginStackWork(new[] { worker }, participants, recipe.Duration,
+            true, null, out var handle))
+        {
+            reason = "작업을 예약할 수 없습니다.";
+            return false;
+        }
+
+        if (EndingCatalog.BasicBuildings.Contains(recipe))
+            WorkExecution.Instance.BeginCraft(recipe.Output, recipe.Duration, handle, materials);
+        else
+            WorkExecution.Instance.BeginExpansion(recipe, handle, station, materials);
+        WorkExecution.RefreshWorkers();
+        return true;
     }
+
     // On a loose card, the armor type marks stored wear. Legacy fresh cards have both fields zero.
     private static int ArmorDurability(CardIdentity card, ArmorType armor)
     {

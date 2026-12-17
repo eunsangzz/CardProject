@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -88,18 +89,22 @@ public class TutorialProgressTests
     {
         int gold = 10;
         int wood = 0, stone = 0, food = 0;
+        var pack = CardPackCatalog.Find(CardId.ForestPack);
+        Assert.IsTrue(pack.Slots[1].All(id => id == CardId.Banana || id == CardId.StrawBerry));
         foreach (CardId card in _scenario.GuidedPurchases)
         {
             Assert.GreaterOrEqual(gold, CardPurchasePolicy.Price);
-            gold -= CardPurchasePolicy.Price;
+            gold -= pack.Price;
+            food++;
             if (card == CardId.Tree) wood += 2;
             if (card == CardId.Rock) stone += 2;
             if (card == CardId.BananaTree) food += 3;
-            if (wood == 2 && gold == 7) { wood--; gold += 2; }
+            if (wood == 2 && gold == 7) { wood--; gold += EndingCatalog.SalePrice(CardId.Wood); }
         }
         Assert.AreEqual(0, gold);
         Assert.GreaterOrEqual(wood, 3);
         Assert.GreaterOrEqual(stone, 1);
-        Assert.GreaterOrEqual(food - 2, 0);
+        Assert.AreEqual(7, food);
+        Assert.GreaterOrEqual((food - 2) * EndingCatalog.SalePrice(CardId.Banana), pack.Price);
     }
 }

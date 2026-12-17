@@ -10,7 +10,16 @@ public class GameManager : MonoBehaviour
     [Header("Dev")]
     [SerializeField] private bool resetOnStart = true; //세이브 적용시 fasle
 
+    [Header("Board")]
+    [SerializeField] private Camera boardCamera;
+    [SerializeField] private SpriteRenderer ground;
+    private float _baseCameraSize;
+    private Vector3 _baseGroundScale;
+    private const float BaseBoardScale = 1.08f;
+    public float BoardScale { get; private set; } = BaseBoardScale;
+
     private GameData _gd;
+    private float _nextStackCheck;
     public bool IsResetting { get; private set; }
 
     private void Awake()
@@ -22,6 +31,8 @@ public class GameManager : MonoBehaviour
         }
 
         Instance = this;
+        if (boardCamera) _baseCameraSize = boardCamera.orthographicSize;
+        if (ground) _baseGroundScale = ground.transform.localScale;
         GameSaveController.PrepareSceneEntry();
         // This object also owns scene UI and card references.
 
@@ -37,10 +48,21 @@ public class GameManager : MonoBehaviour
     {
         FinalBattleController.Ensure();
         gameObject.AddComponent<EndingUI>();
-        RecalculateTotals();
+        if (!GameSaveController.IsRestoring) RecalculateTotals();
         var factory = FindObjectOfType<CardFactory>();
         if (factory != null && factory.HasPrefab(CardId.Player))
+        {
+            MerchantStall.Create(FindObjectOfType<CardManager>(), RuntimeStackUiLayout.ResolveScreenUiCanvas());
             StartCoroutine(gameObject.AddComponent<GameSaveController>().Initialize());
+        }
+    }
+
+    private void LateUpdate()
+    {
+        // Newly produced cards and cards returning from work can also land next to a match.
+        if (Time.unscaledTime < _nextStackCheck) return;
+        _nextStackCheck = Time.unscaledTime + .15f;
+        CardStackService.TryStackNearby(_gd.Card);
     }
 
     private void OnDestroy()
@@ -69,6 +91,7 @@ public class GameManager : MonoBehaviour
         TurnBattleManager.ResetSession();
 
         _gd.storeUpgrade = 0;
+        _gd.merchantRequest = MerchantRequestStage.Locked;
 
         _gd.WoodCard = 0;
         _gd.StoneCard = 0;
@@ -140,6 +163,10 @@ public class GameManager : MonoBehaviour
 
     public void RecalculateTotals()
     {
+        // Rebuilding inventory on Continue also unlocks the request for existing sawmills.
+        if (_gd.TimberCard > 0 && _gd.merchantRequest == MerchantRequestStage.Locked)
+            _gd.merchantRequest = MerchantRequestStage.BrokenCart;
+
         _gd.SetFood(_gd.BananaCard + _gd.StrawBerryCard + EndingInventory.Count(CardId.Bread));
 
         int total =
@@ -168,11 +195,31 @@ public class GameManager : MonoBehaviour
         foreach (var card in _gd.Card)
             if (card != null && card.activeInHierarchy && card.TryGetComponent<CardIdentity>(out var identity) &&
                 (EndingCatalog.IsExpansion(identity.cardId) || EndingCatalog.IsEquipment(identity.cardId))) total++;
-        int bonus = Mathf.Min(3, EndingInventory.Count(CardId.Warehouse)) * 15;
+        RefreshWarehouseEffects();
+        _gd.SetCardCount(total);
+    }
+
+    internal void RefreshWarehouseEffects()
+    {
+        int warehouses = Mathf.Min(3, EndingInventory.Count(CardId.Warehouse));
+        int bonus = warehouses * 15;
+        float previous = BoardScale;
+        BoardScale = BaseBoardScale * (1f + warehouses * 0.12f);
+        if (boardCamera)
+        {
+            boardCamera.orthographicSize = _baseCameraSize * BoardScale;
+            if (ground && ground.sprite)
+            {
+                float width = 2f * boardCamera.orthographicSize * boardCamera.aspect;
+                float fitWidth = width / (ground.sprite.bounds.size.x * _baseGroundScale.x);
+                ground.transform.localScale = _baseGroundScale * Mathf.Max(BoardScale, fitWidth);
+            }
+            if (BoardScale < previous)
+                CardStackService.KeepStacksInView(_gd.Card, boardCamera);
+        }
         if (bonus != _gd.WarehouseBonus) {
             int limit = Mathf.Max(0, _gd.CardLimit - _gd.WarehouseBonus) + bonus;
             _gd.WarehouseBonus = bonus; _gd.SetCardLimit(limit);
         }
-        _gd.SetCardCount(total);
     }
 }

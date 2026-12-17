@@ -5,8 +5,21 @@ using UnityEngine.UI;
 // Shared by scene-authored controls and panels created during play.
 public sealed class PixelUITheme : ScriptableObject
 {
-    [SerializeField] Sprite basic, primary, close, frame, inset, divider;
+    [SerializeField] Sprite basic, primary, boldBasic, boldPrimary, close;
+    [SerializeField] Sprite frame, fineFrame, inset, bar, divider;
     [SerializeField] Sprite track, progress, health;
+    [SerializeField] Sprite axe, pick, hammer;
+
+    public Sprite WorkTool(CardId target)
+    {
+        switch (target)
+        {
+            case CardId.Tree: case CardId.BananaTree: case CardId.StrawBerryTree: case CardId.Wood: return axe;
+            case CardId.Rock: case CardId.IronVein: case CardId.GoldVein: return pick;
+            default: return hammer;
+        }
+    }
+
     static PixelUITheme current;
     public static PixelUITheme Current => current ? current : current = Resources.Load<PixelUITheme>("PixelUITheme");
     public static readonly Color Ink = new Color(1f, .93f, .8f);
@@ -23,10 +36,16 @@ public sealed class PixelUITheme : ScriptableObject
     }
 
     public void Frame(Component panel, float multiplier = 1.5f, float alpha = 1f)
-        => Slice(panel.GetComponent<Image>(), frame, multiplier, alpha);
+    {
+        // Thin frames have their own border so the corner radius stays the same.
+        Slice(panel.GetComponent<Image>(), multiplier > 1f ? fineFrame : frame, Mathf.Min(1f, multiplier), alpha);
+    }
 
     public void Inset(Component panel)
-        => Slice(panel.GetComponent<Image>(), inset, .8f);
+    {
+        var image = panel.GetComponent<Image>();
+        Slice(image, image.rectTransform.rect.height < 100f ? bar : inset, 1f);
+    }
 
     public void Divider(Image image)
     {
@@ -43,9 +62,17 @@ public sealed class PixelUITheme : ScriptableObject
         fill.color = Color.white;
     }
 
+    Sprite ButtonSprite(Image image, bool accent)
+    {
+        if (image.rectTransform.sizeDelta.y >= 48f)
+            return accent ? boldPrimary : boldBasic;
+        return accent ? primary : basic;
+    }
+
     public void SetAccent(Button button, bool active)
     {
-        button.image.sprite = active ? primary : basic;
+        var image = button.image;
+        image.sprite = ButtonSprite(image, active);
     }
 
     public void Style(Button button, bool accent = false, bool icon = false)
@@ -60,8 +87,7 @@ public sealed class PixelUITheme : ScriptableObject
         }
         else
         {
-            float height = image.rectTransform.sizeDelta.y;
-            Slice(image, accent ? primary : basic, height >= 48 ? .5f : 1f);
+            Slice(image, ButtonSprite(image, accent), 1f);
         }
 
         button.transition = Selectable.Transition.ColorTint;

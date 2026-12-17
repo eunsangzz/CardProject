@@ -4,6 +4,11 @@ using UnityEngine;
 
 public class CardSpawner : MonoBehaviour
 {
+    internal const float CardScale = 0.92f;
+    // Card faces are 1 x 1.36 at a prefab scale of 1.5.
+    internal const float CardWidth = 1.5f * CardScale;
+    internal const float CardHeight = CardWidth * 1.36f;
+
     [SerializeField] private CardFactory factory;
     [SerializeField] private ObjectPool pool;
     [SerializeField] private Transform cardParent;
@@ -30,6 +35,7 @@ public class CardSpawner : MonoBehaviour
         if (prefab == null) return null;
 
         var cardObj = pool.Get(prefab, cardParent);
+        cardObj.transform.localScale = prefab.transform.localScale * CardScale;
         CardWorkService.Unlock(cardObj);
         CardStackService.Remove(cardObj);
 

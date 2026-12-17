@@ -16,7 +16,7 @@ Checkpoint: durable pre-guard snapshot separate from ordinary autosave; retry br
 
 ## Implemented play flow
 
-Use the lower-right **마을 공방 · 최종전** button. Its tabs provide construction, production, equipment/medicine, and the final expedition. These recipes reserve a free resident and the relevant station/material cards, and survive save/load. Warehouses add 15 capacity each, capped at three. Grain is an ingredient; bread feeds one resident. The mine's selectable iron/gold production unlocks at shop tier 1. Shop upgrades deduct 30, then 60 gold.
+Use the lower-right **마을 공방 · 최종전** button. Its tabs provide construction, production, equipment/medicine, and the final expedition. These recipes reserve a free resident and the relevant station/material cards, and survive save/load. Warehouses add 15 capacity each, capped at three. Grain is an ingredient; bread feeds one resident. The brick factory turns stone into bricks. The tier 1 ore pack supplies both kinds of veins. Shop upgrades cost 20 and 50 gold. The [player guide](EndingPlayerGuide.md) lists the current production times, prices and pack contents.
 
 Win an ordinary raid, build a beacon, finish outstanding jobs, and start the expedition in daytime. The game writes a separate checkpoint before creating three guards. Village time and production stop. Between waves, use prepared medicine and spare equipment; damaged armor does not refill for the boss. The boss's third attack attempt is a telegraphed double strike. Losing or abandoning the expedition allows restoring the pre-guard inventory and residents with a new run ID. Ordinary Continue restores the exact encounter instead.
 

@@ -27,6 +27,8 @@ public class MouseDrag : MonoBehaviour
     [SerializeField] private CommandManager commandManager;
 
     private readonly List<Transform> _draggedTransforms = new List<Transform>();
+    private List<GameObject> _draggedCards;
+    private List<GameObject> _splitSource;
     private readonly List<Vector3> _dragStartPositions = new List<Vector3>();
     private readonly List<(SortingGroup group, int order)> _faceOrders = new();
     private readonly List<CanvasSortingState> _canvasSortingStates =
@@ -34,8 +36,12 @@ public class MouseDrag : MonoBehaviour
 
     private Camera _cam;
     private bool _dragging;
+    private bool _pendingWorkerRemoval, _packClick;
+    private Vector2 _pressedAt;
+    internal bool IsDragging => _dragging;
     private Vector3 _offsetWorld;
     private Vector3 _primaryDragStartPosition;
+    private Bounds _dragBounds;
     private Plane _dragPlane;
     private float _originalZ;
     private GameObject _shadowInstance;
@@ -52,18 +58,21 @@ public class MouseDrag : MonoBehaviour
 
     private void OnMouseDown()
     {
-        if (!GameplayAccess.CanInteract) return;
-        if (_cam == null ||
-            CardWorkService.IsAnyLocked(CardStackService.GetCards(gameObject)))
+        if (!GameplayAccess.CanInteract || CardOutputFlight.IsFlying(gameObject)) return;
+        bool pullWorker = CardWorkService.CanPullWorker(gameObject);
+        if (!_cam || (!pullWorker && CardWorkService.IsAnyLocked(CardStackService.GetCards(gameObject))))
             return;
 
         if (blockWhenPointerOverUI &&
-            EventSystem.current != null &&
-            EventSystem.current.IsPointerOverGameObject())
+            ((EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) ||
+             (MerchantStall.Instance && MerchantStall.Instance.Contains(Input.mousePosition))))
         {
             return;
         }
 
+        _pressedAt = Input.mousePosition;
+        _packClick = TryGetComponent<CardIdentity>(out var identity) && CardPackCatalog.Find(identity.cardId) != null;
+        _pendingWorkerRemoval = pullWorker;
         _dragging = true;
         _originalZ = transform.position.z;
         BeginStackDrag();
@@ -91,6 +100,7 @@ public class MouseDrag : MonoBehaviour
         if (!_dragging || _cam == null)
             return;
 
+        if (_packClick && Vector2.Distance(_pressedAt, Input.mousePosition) > 6f) _packClick = false;
         Vector3 target;
         if (useRaycastPlane)
         {
@@ -104,20 +114,49 @@ public class MouseDrag : MonoBehaviour
         }
 
         target.z = _originalZ - liftZOffset;
-        MoveStack(target - _primaryDragStartPosition);
+        Vector3 center = _dragBounds.center + (target - _primaryDragStartPosition);
+        MoveStack(CardStackService.ClampToView(center, _cam, _dragBounds.extents, dragging: true) - _dragBounds.center);
+        if (MerchantStall.Instance) MerchantStall.Instance.Preview(_draggedCards, Input.mousePosition);
 
         if (shadowFollowWhileDragging)
             UpdateShadowPosition();
     }
 
-    private void OnMouseUp()
+    private void OnMouseUp() => ReleaseAt(Input.mousePosition);
+
+    private void ReleaseAt(Vector2 pointer)
     {
-        if (!GameplayAccess.CanInteract) { EndInterruptedDrag(); return; }
+        if (!GameplayAccess.CanInteract || _pendingWorkerRemoval) { EndInterruptedDrag(); return; }
         if (!_dragging)
             return;
 
         _dragging = false;
         RestoreDraggedCardsSortingOrder();
+        var merchant = MerchantStall.Instance;
+        if (merchant)
+        {
+            if (merchant.Contains(pointer))
+            {
+                // A rejected sale must not turn into a merge, an equip or a recorded move.
+                MoveStack(Vector3.zero);
+                HideShadow();
+                if (!merchant.Drop(_draggedCards, pointer) && _splitSource != null)
+                    CardStackService.RestoreStack(_splitSource);
+                return;
+            }
+            merchant.ClearOffer();
+        }
+        MoveStack(CardStackService.ClampToView(_dragBounds.center + transform.position - _primaryDragStartPosition,
+            _cam, _dragBounds.extents) - _dragBounds.center);
+        if (_packClick && Vector2.Distance(_pressedAt, pointer) <= 6f &&
+            (transform.position - _primaryDragStartPosition).sqrMagnitude < .01f)
+        {
+            HideShadow();
+            if ((!blockWhenPointerOverUI || !EventSystem.current || !EventSystem.current.IsPointerOverGameObject()) &&
+                FindObjectOfType<CardManager>()?.TryOpenPack(gameObject) == true)
+                FindObjectOfType<UImanager>()?.ShowCardInfo(null);
+            return;
+        }
         if (TryDropEquipment())
         {
             HideShadow();
@@ -161,6 +200,9 @@ public class MouseDrag : MonoBehaviour
     private void EndInterruptedDrag()
     {
         if (!_dragging) return;
+        if (MerchantStall.Instance) MerchantStall.Instance.ClearOffer();
+        MoveStack(Vector3.zero);
+        _pendingWorkerRemoval = false;
         _dragging = false;
         RestoreDraggedCardsSortingOrder();
         HideShadow();
@@ -171,10 +213,18 @@ public class MouseDrag : MonoBehaviour
         _draggedTransforms.Clear();
         _dragStartPositions.Clear();
 
-        List<GameObject> cards = CardStackService.GetCards(gameObject);
+        List<GameObject> cards = _pendingWorkerRemoval
+            ? new List<GameObject> { gameObject }
+            : CardStackService.GetCards(gameObject);
+        _splitSource = null;
         if (TryGetRequestedSplitCount(cards.Count, out int splitCount))
+        {
+            _splitSource = cards;
             cards = CardStackService.SplitForDrag(gameObject, splitCount);
+        }
+        _draggedCards = cards;
 
+        _dragBounds = new Bounds(transform.position, Vector3.zero);
         for (int i = 0; i < cards.Count; i++)
         {
             GameObject card = cards[i];
@@ -182,6 +232,7 @@ public class MouseDrag : MonoBehaviour
 
             _draggedTransforms.Add(card.transform);
             _dragStartPositions.Add(card.transform.position);
+            _dragBounds.Encapsulate(card.transform.position);
         }
 
         _primaryDragStartPosition = transform.position;
@@ -235,6 +286,17 @@ public class MouseDrag : MonoBehaviour
 
     private void MoveStack(Vector3 delta)
     {
+        if (_pendingWorkerRemoval)
+        {
+            // Inspecting a resident with a click must not reset the production timer.
+            if (((Vector2)delta).sqrMagnitude < .01f) return;
+            if (!CardWorkService.CanPullWorker(gameObject) || !CardWorkService.TryCancelWork(gameObject))
+            {
+                EndInterruptedDrag();
+                return;
+            }
+            _pendingWorkerRemoval = false;
+        }
         for (int i = 0; i < _draggedTransforms.Count; i++)
         {
             Transform cardTransform = _draggedTransforms[i];
@@ -326,6 +388,7 @@ public class MouseDrag : MonoBehaviour
         if (_shadowInstance == null)
         {
             _shadowInstance = Instantiate(shadowPrefab);
+            _shadowInstance.transform.localScale *= CardSpawner.CardScale;
             _shadowInstance.name = gameObject.name + "_Shadow";
         }
 
@@ -362,6 +425,8 @@ public class MouseDrag : MonoBehaviour
 
     private void OnDisable()
     {
+        _pendingWorkerRemoval = false;
+        if (_dragging && MerchantStall.Instance) MerchantStall.Instance.ClearOffer();
         _dragging = false;
         RestoreDraggedCardsSortingOrder();
         if (_shadowInstance != null)

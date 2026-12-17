@@ -115,7 +115,7 @@ public class TurnBattleManager : MonoBehaviour
     {
         if (!IsBattleRunning) return;
         if (GameplayAccess.IsGameOver) { EndBattle(GetLivingEnemies()); return; }
-        if (GameTimeController.IsSimulationPaused || GameSaveController.IsRestoring) return;
+        if (!GameplayAccess.IsDaytime || GameTimeController.IsSimulationPaused || GameSaveController.IsRestoring) return;
         var residents = GetLivingResidents(); var enemies = GetLivingEnemies();
         if (residents.Count == 0 || enemies.Count == 0) { EndBattle(enemies); return; }
         if (_state.stage == 0)

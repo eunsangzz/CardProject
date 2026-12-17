@@ -82,7 +82,7 @@ public sealed class TutorialController : MonoBehaviour
 
     private void Subscribe()
     {
-        GameplayEvents.Purchased += Purchased;
+        GameplayEvents.PackOpened += PackOpened;
         GameplayEvents.Sold += Sold;
         GameplayEvents.WorkCompleted += Worked;
         GameplayEvents.FeedingCompleted += Fed;
@@ -99,7 +99,7 @@ public sealed class TutorialController : MonoBehaviour
     private void OnDisable()
     {
         if (!_started) return;
-        GameplayEvents.Purchased -= Purchased;
+        GameplayEvents.PackOpened -= PackOpened;
         GameplayEvents.Sold -= Sold;
         GameplayEvents.WorkCompleted -= Worked;
         GameplayEvents.FeedingCompleted -= Fed;
@@ -176,8 +176,8 @@ public sealed class TutorialController : MonoBehaviour
             CardPurchasePolicy.Guidance = null;
     }
 
-    private void Purchased(TradeResult result)
-    { if (IsRunning) { _progress.RecordPurchase(result); Refresh(); } }
+    private void PackOpened(PackResult result)
+    { if (IsRunning) { _progress.RecordPack(result); Refresh(); } }
     private void Sold(TradeResult result)
     { if (IsRunning) { _progress.RecordSale(result); Refresh(); } }
     private void Worked(WorkResult result)
@@ -302,7 +302,7 @@ public sealed class TutorialController : MonoBehaviour
         string body = lesson.Body;
         var gd = DataController.instance.gameData;
         if (!welcome && _purchases.TryPeek(out CardId next))
-            body += $"\n다음 구매: {CardName(next)} ({CardPurchasePolicy.Price}골드)";
+            body += $"\n다음 숲속 팩 개봉 시 {CardName(next)} 보장 ({CardPurchasePolicy.Price}골드)";
         if (lesson.Step == TutorialStep.GatherMaterials || lesson.Step == TutorialStep.CraftTimber)
             body += $"\n제재소 재료: 목재 {gd.WoodCard}/3 · 석재 {gd.StoneCard}/1\n부족한 재료는 나무·바위를 주민과 겹쳐 얻으세요.";
         if (lesson.Step == TutorialStep.GatherWood)
@@ -323,13 +323,17 @@ public sealed class TutorialController : MonoBehaviour
     private List<Transform> FindTargets(TutorialTarget target)
     {
         var targets = new List<Transform>();
-        if (_ui != null)
+        var merchant = MerchantStall.Instance;
+        if (merchant)
         {
-            GameObject button = target == TutorialTarget.Buy ? _ui.buyBtn :
-                target == TutorialTarget.Sell ? _ui.SellBtn :
-                target == TutorialTarget.Craft ? _ui.craftUiBtn : null;
-            if (button != null) targets.Add(button.transform);
+            if (target == TutorialTarget.Buy)
+            {
+                foreach (var pack in EndingInventory.Cards(CardId.ForestPack)) targets.Add(pack.transform);
+                if (targets.Count == 0) targets.Add(merchant.Deck);
+            }
+            if (target == TutorialTarget.Sell || target == TutorialTarget.CardLimit) targets.Add(merchant.Basket);
         }
+        if (target == TutorialTarget.Craft && _ui && _ui.craftUiBtn) targets.Add(_ui.craftUiBtn.transform);
         if (_hud != null)
         {
             if (target == TutorialTarget.Resident)
@@ -361,9 +365,9 @@ public sealed class TutorialController : MonoBehaviour
                 if (match) targets.Add(identity.transform);
             }
         }
-        if (targets.Count == 0 && _ui != null && _ui.buyBtn != null &&
+        if (targets.Count == 0 && merchant &&
             (target == TutorialTarget.Tree || target == TutorialTarget.BananaTree || target == TutorialTarget.Materials))
-            targets.Add(_ui.buyBtn.transform);
+            targets.Add(merchant.Deck);
         return targets;
     }
 

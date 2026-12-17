@@ -36,6 +36,21 @@ public class GameSaveStoreTests
         StringAssert.DoesNotContain("Woker", json); StringAssert.DoesNotContain("QusetNum", json);
         Assert.IsFalse(loaded.hasTutorial);
     }
+    [Test] public void MerchantRequestDefaultsToLockedAndRoundTripsEachStage()
+    {
+        var old = JsonUtility.FromJson<SavedEconomy>("{\"gold\":7}");
+        Assert.AreEqual(MerchantRequestStage.Locked, old.ToRuntime().merchantRequest);
+        var data = Sample();
+        foreach (MerchantRequestStage stage in Enum.GetValues(typeof(MerchantRequestStage)))
+        {
+            data.economy.merchantRequest = stage;
+            _store.Write(data);
+            Assert.IsTrue(_store.TryRead(out var loaded, out var message), message);
+            Assert.AreEqual(stage, loaded.economy.ToRuntime().merchantRequest);
+        }
+        data.economy.merchantRequest = (MerchantRequestStage)99;
+        Assert.Throws<InvalidDataException>(() => _store.Write(data));
+    }
     [Test] public void CorruptPrimaryUsesLastValidBackup()
     {
         var data = Sample(); _store.Write(data); data.economy.gold = 12; _store.Write(data);

@@ -223,6 +223,11 @@ public sealed class GameSaveController : MonoBehaviour
             obj.name = card.kind.ToString();
             cards.Add(card.id, obj); _data.Card.Add(obj);
         }
+        // Restore the board before laying out stacks, using the actual saved cards.
+        GameManager.Instance.RefreshWarehouseEffects();
+        float boardScale = GameManager.Instance.BoardScale;
+        float left = -5 * boardScale;
+        if (MerchantStall.Instance) left = Mathf.Max(left, MerchantStall.Instance.LeftEdge);
         int groupIndex = 0;
         int columns = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(save.stacks.Count * 1.6f)));
         int rows = Mathf.Max(1, Mathf.CeilToInt(save.stacks.Count / (float)columns));
@@ -230,8 +235,8 @@ public sealed class GameSaveController : MonoBehaviour
         {
             var members = stack.cards.Select(id => cards[id]).ToList();
             if (members.Count == 0) continue;
-            var position = new Vector3(columns == 1 ? 0 : Mathf.Lerp(-5, 5, groupIndex % columns / (float)(columns - 1)),
-                rows == 1 ? 0 : Mathf.Lerp(2, -3, groupIndex / columns / (float)(rows - 1)), 0);
+            var position = new Vector3(columns == 1 ? 0 : Mathf.Lerp(left, 5 * boardScale, groupIndex % columns / (float)(columns - 1)),
+                rows == 1 ? 0 : Mathf.Lerp(2, -3, groupIndex / columns / (float)(rows - 1)) * boardScale, 0);
             groupIndex++;
             foreach (var member in members) member.transform.position = position;
             CardStackService.RestoreStack(members);

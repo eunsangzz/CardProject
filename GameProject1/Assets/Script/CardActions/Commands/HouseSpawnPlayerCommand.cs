@@ -4,7 +4,7 @@ using System.Collections.Generic;
 public class HouseSpawnPlayerCommand : ICardCommand
 {
     public int WorkerCost => 2;
-    public float Duration => 60f;
+    public float Duration => 15f;
     public IReadOnlyList<CardRequirement> Requirements =>
         System.Array.Empty<CardRequirement>();
     public bool ConsumeTarget => false;
@@ -12,9 +12,9 @@ public class HouseSpawnPlayerCommand : ICardCommand
     public bool CanExecute(GameData gameData) =>
         gameData.Woker >= WorkerCost &&
         gameData.PlayerCount >= 2 &&
-        gameData.gold > 15;
+        gameData.gold >= GoldCost;
 
     public IReadOnlyList<CardId> Outputs => new[] { CardId.Player };
-    public int GoldCost => 15;
+    public int GoldCost => 6;
 
 }
